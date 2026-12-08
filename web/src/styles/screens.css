@@ -3413,6 +3413,11 @@
   margin-right: -12px;
 }
 
+.catalog-load-more {
+  margin-top: 16px;
+  margin-bottom: 28px;
+}
+
 .catalog-card {
   position: relative;
   display: flex;

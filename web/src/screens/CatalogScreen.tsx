@@ -256,7 +256,7 @@ export function CatalogScreen({ language, me = null }: Props) {
       {cursor ? (
         <button
           type="button"
-          className="btn btn--block btn--dark"
+          className="btn btn--block btn--dark catalog-load-more"
           disabled={busy}
           onClick={() => void load(false, cursor)}
         >
