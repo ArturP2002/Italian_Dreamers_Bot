@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { homeAssets } from "../assets/backgrounds";
 import { AddToHomeCard } from "../components/AddToHomeCard";
 import { BoostTopCta } from "../components/BoostTopCta";
 import { LanguageToggle } from "../components/LanguageToggle";
 import { greetingKey, type Language, t, tf } from "../i18n/messages";
 import {
-  fetchCatalogStats,
   fetchConfig,
   fetchInbox,
   fetchLikes,
@@ -77,9 +76,9 @@ export function HomeScreen({ language, me, onLanguageChange, onMeRefresh }: Prop
   const [payBusy, setPayBusy] = useState(false);
   const [payMsg, setPayMsg] = useState<string | null>(null);
   const plusCoversPublish = Boolean(me?.has_unlimited && awaitingPay);
+  const { pathname } = useLocation();
   const [pendingLetters, setPendingLetters] = useState(0);
   const [likesReceived, setLikesReceived] = useState(0);
-  const [newToday, setNewToday] = useState(0);
   const [channelUrl, setChannelUrl] = useState("https://t.me/italiandreamers");
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [travelOpen, setTravelOpen] = useState(false);
@@ -87,11 +86,9 @@ export function HomeScreen({ language, me, onLanguageChange, onMeRefresh }: Prop
   const [travelDone, setTravelDone] = useState(Boolean(me?.travel_interest));
 
   useEffect(() => {
+    if (pathname !== "/") return;
     void fetchInbox().then((data) => {
       setPendingLetters(data?.pending_incoming ?? 0);
-    });
-    void fetchCatalogStats().then((stats) => {
-      setNewToday(stats?.new_today_count ?? 0);
     });
     if (me?.is_registered === false) {
       setLikesReceived(0);
@@ -100,7 +97,7 @@ export function HomeScreen({ language, me, onLanguageChange, onMeRefresh }: Prop
     void fetchLikes("received").then((data) => {
       setLikesReceived(data.items?.length ?? 0);
     });
-  }, [me?.id, me?.is_registered]);
+  }, [me?.id, me?.is_registered, pathname]);
 
   useEffect(() => {
     void fetchConfig().then((cfg) => {
@@ -304,11 +301,6 @@ export function HomeScreen({ language, me, onLanguageChange, onMeRefresh }: Prop
         <Link to="/catalog" className="home-card home-card--wide">
           <img className="home-card__bg" src={homeAssets.catalog} alt="" />
           <div className="home-card__veil" />
-          {newToday > 0 ? (
-            <span className="home-count-badge">
-              {tf(language, "homeBadgeNewToday", { n: newToday })}
-            </span>
-          ) : null}
           <div className="home-card__body">
             <h3 className="home-card__title">
               {t(language, "homeMembersLead")} <em>Dreamers</em>

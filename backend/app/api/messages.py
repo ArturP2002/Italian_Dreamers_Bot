@@ -22,6 +22,7 @@ from app.services.messages import (
     get_published_profile,
     hide_message_thread,
     inbox_pending_count,
+    mark_thread_viewed,
     list_chat_messages,
     list_inbox,
     reject_message_request,
@@ -558,6 +559,7 @@ async def get_letter(
     mr = await get_message_request(session, request_id, for_user=auth.user)
     if mr is None:
         raise HTTPException(status_code=404, detail="Not found")
+    mr = await mark_thread_viewed(session, mr=mr, actor=auth.user)
     return await _out(session, mr, auth.user)
 
 
@@ -677,6 +679,7 @@ async def get_chat(
         MessageRequestStatus.CHATTING.value,
     }:
         raise HTTPException(status_code=409, detail="Chat not unlocked")
+    mr = await mark_thread_viewed(session, mr=mr, actor=auth.user)
     msgs = await list_chat_messages(session, mr)
     is_incoming = bool(mr.profile and mr.profile.user_id == auth.user.id)
     i_shared = bool(

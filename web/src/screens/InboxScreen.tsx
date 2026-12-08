@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { type Language, type MessageKey, t, tf } from "../i18n/messages";
 import { fetchInbox, hideMessage, mediaUrl, type MeUser, type MessageRequestItem } from "../lib/api";
 import { counterpartIsMale, openTelegramUrl } from "../lib/writePath";
@@ -161,6 +161,7 @@ function SwipeRow({
 
 export function InboxScreen({ language, me, onMeRefresh }: Props) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [items, setItems] = useState<MessageRequestItem[]>([]);
   const [pending, setPending] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -168,14 +169,19 @@ export function InboxScreen({ language, me, onMeRefresh }: Props) {
   const [notifBusy, setNotifBusy] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     void (async () => {
       setLoading(true);
       const data = await fetchInbox();
+      if (cancelled) return;
       setItems(data?.items ?? []);
       setPending(data?.pending_incoming ?? 0);
       setLoading(false);
     })();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname]);
 
   const onHide = useCallback(async (id: number) => {
     // Optimistic: the row disappears right away, restored if the API fails.

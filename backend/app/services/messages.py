@@ -615,25 +615,111 @@ async def list_chat_messages(session: AsyncSession, mr: MessageRequest) -> list[
     return list(result.scalars().all())
 
 
+async def mark_thread_viewed(session: AsyncSession, *, mr: MessageRequest, actor: User) -> MessageRequest:
+    """Mark letter/chat as seen by actor so inbox badges can clear."""
+    now = datetime.now(timezone.utc)
+    owner_id = mr.profile.user_id if mr.profile else mr.profile_owner_user_id
+    changed = False
+    if owner_id is not None and actor.id == owner_id:
+        if mr.recipient_viewed_at is None or mr.recipient_viewed_at < now:
+            mr.recipient_viewed_at = now
+            changed = True
+    elif actor.id == mr.sender_user_id:
+        if mr.sender_viewed_at is None or mr.sender_viewed_at < now:
+            mr.sender_viewed_at = now
+            changed = True
+    if changed:
+        session.add(mr)
+        await session.commit()
+        refreshed = await get_message_request(session, mr.id)
+        return refreshed or mr
+    return mr
+
+
 async def inbox_pending_count(session: AsyncSession, user: User) -> int:
+    """Unread badge: unopened incoming letters + threads with newer peer messages."""
     result = await session.execute(select(Profile).where(Profile.user_id == user.id))
     profile = result.scalar_one_or_none()
-    if not profile:
-        return 0
-    count = await session.execute(
-        select(func.count())
-        .select_from(MessageRequest)
-        .where(
-            MessageRequest.profile_id == profile.id,
-            MessageRequest.status.in_(
-                [
-                    MessageRequestStatus.PENDING.value,
-                    MessageRequestStatus.EXPIRED.value,
-                ]
-            ),
+
+    pending_letters = 0
+    if profile is not None:
+        pending_q = await session.execute(
+            select(func.count())
+            .select_from(MessageRequest)
+            .where(
+                MessageRequest.profile_id == profile.id,
+                MessageRequest.hidden_by_recipient.is_(False),
+                MessageRequest.recipient_viewed_at.is_(None),
+                MessageRequest.status.in_(
+                    [
+                        MessageRequestStatus.PENDING.value,
+                        MessageRequestStatus.EXPIRED.value,
+                    ]
+                ),
+            )
         )
-    )
-    return int(count.scalar_one())
+        pending_letters = int(pending_q.scalar_one())
+
+    open_statuses = [
+        MessageRequestStatus.REPLIED.value,
+        MessageRequestStatus.UNLOCKED.value,
+        MessageRequestStatus.CHATTING.value,
+    ]
+    unread_threads = 0
+
+    # Incoming open chats: peer (sender) wrote after recipient last viewed.
+    if profile is not None:
+        incoming = (
+            await session.execute(
+                select(MessageRequest).where(
+                    MessageRequest.profile_id == profile.id,
+                    MessageRequest.hidden_by_recipient.is_(False),
+                    MessageRequest.status.in_(open_statuses),
+                )
+            )
+        ).scalars().all()
+        for mr in incoming:
+            last_peer = await session.scalar(
+                select(func.max(ChatMessage.created_at)).where(
+                    ChatMessage.message_request_id == mr.id,
+                    ChatMessage.sender_user_id == mr.sender_user_id,
+                )
+            )
+            if last_peer is None:
+                continue
+            viewed = mr.recipient_viewed_at
+            if viewed is None or last_peer > viewed:
+                unread_threads += 1
+
+    # Outgoing open chats: peer (profile owner) wrote after sender last viewed.
+    outgoing = (
+        await session.execute(
+            select(MessageRequest)
+            .options(selectinload(MessageRequest.profile))
+            .where(
+                MessageRequest.sender_user_id == user.id,
+                MessageRequest.hidden_by_sender.is_(False),
+                MessageRequest.status.in_(open_statuses),
+            )
+        )
+    ).scalars().all()
+    for mr in outgoing:
+        owner_id = mr.profile.user_id if mr.profile else mr.profile_owner_user_id
+        if owner_id is None:
+            continue
+        last_peer = await session.scalar(
+            select(func.max(ChatMessage.created_at)).where(
+                ChatMessage.message_request_id == mr.id,
+                ChatMessage.sender_user_id == owner_id,
+            )
+        )
+        if last_peer is None:
+            continue
+        viewed = mr.sender_viewed_at
+        if viewed is None or last_peer > viewed:
+            unread_threads += 1
+
+    return pending_letters + unread_threads
 
 
 async def share_own_telegram(
