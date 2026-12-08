@@ -215,10 +215,21 @@ async def catalog_feed(
             channel_url=channel_url,
         )
 
+    from app.services.catalog_gate import guest_seen_ids, record_guest_views, rome_today
+
+    # Count UNIQUE profiles per Rome day — reopening the same cards must not burn the quota.
     usage = await get_or_create_usage(session, auth.user.id)
-    used = int(usage.catalog_views or 0)
+    day = rome_today()
+    seen_today = await guest_seen_ids(session, auth.user.id, day)
+    used = len(seen_today)
+    # Keep daily_usage in sync with unique seen (fixes older inflated counters).
+    if int(usage.catalog_views or 0) != used:
+        usage.catalog_views = used
+        session.add(usage)
+        await session.flush()
     remaining = max(0, limits.plus_daily_views - used)
     if remaining <= 0:
+        await session.commit()
         return CatalogPage(
             items=[],
             next_cursor=None,
@@ -231,7 +242,7 @@ async def catalog_feed(
             channel_url=channel_url,
         )
 
-    page_limit = min(limit, remaining)
+    page_limit = min(limit, max(remaining, limit))
     profiles, written, next_cursor = await list_catalog(
         session,
         viewer=auth.user,
@@ -243,13 +254,19 @@ async def catalog_feed(
         limit=page_limit,
     )
     ids = [p.id for p in profiles]
+    new_ids = [pid for pid in ids if pid not in seen_today]
     if ids:
         await record_impressions(session, auth.user.id, ids)
-        usage.catalog_views = used + len(ids)
+    if new_ids:
+        await record_guest_views(session, auth.user.id, new_ids, day)
+        seen_today |= set(new_ids)
+        usage.catalog_views = len(seen_today)
         session.add(usage)
-        await session.commit()
-    remaining_after = max(0, limits.plus_daily_views - int(usage.catalog_views or 0))
-    if remaining_after <= 0:
+    await session.commit()
+    remaining_after = max(0, limits.plus_daily_views - len(seen_today))
+    # Exhausted only when the daily unique cap is hit — not when the filter returns 0 rows.
+    day_done = remaining_after <= 0
+    if day_done:
         next_cursor = None
     liked = await liked_profile_ids(session, auth.user.id, ids)
     matched = await matched_profile_ids(
@@ -274,8 +291,8 @@ async def catalog_feed(
         is_registered=True,
         free_remaining=remaining_after,
         total_count=None,
-        gate_reached=remaining_after <= 0,
-        day_exhausted=remaining_after <= 0,
+        gate_reached=day_done,
+        day_exhausted=day_done,
         channel_url=channel_url,
     )
 

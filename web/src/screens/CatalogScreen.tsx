@@ -74,6 +74,7 @@ export function CatalogScreen({ language, me = null }: Props) {
   const applyFilters = (next?: GenderFilter) => {
     const g = next ?? gender ?? "all";
     if (next) setGender(next);
+    setDayExhausted(false);
     void load(true, null, g);
   };
 
@@ -137,6 +138,7 @@ export function CatalogScreen({ language, me = null }: Props) {
           onClick={() => {
             const next = !verifiedOnly;
             setVerifiedOnly(next);
+            setDayExhausted(false);
             void load(true, null, gender, next);
           }}
         >
@@ -148,6 +150,9 @@ export function CatalogScreen({ language, me = null }: Props) {
       </div>
 
       {error ? <p className="home-meta">{error}</p> : null}
+      {verifiedOnly && items.length === 0 && !busy && !showDayDone ? (
+        <p className="home-meta">{t(language, "catalogEmpty")}</p>
+      ) : null}
 
       <div className="catalog-grid">
         {items.map((item) => {
