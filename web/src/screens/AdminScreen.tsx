@@ -1690,8 +1690,8 @@ function AdminLimitsPanel() {
   if (!limits) return <p className="home-meta">Загрузка…</p>;
 
   const fields: { key: keyof ProductLimits; label: string }[] = [
-    { key: "guest_daily_views", label: "Без Plus: анкет в день" },
-    { key: "plus_daily_views", label: "Plus: анкет в день" },
+    { key: "guest_daily_views", label: "Без Plus: анкет в ленте в день" },
+    { key: "plus_daily_views", label: "Plus: открытий анкет в день" },
     { key: "plus_daily_likes", label: "Plus: сердечек в день" },
     { key: "plus_daily_new_chats", label: "Plus: новых переписок в день" },
     { key: "gift_conversations", label: "Подарочных переписок" },

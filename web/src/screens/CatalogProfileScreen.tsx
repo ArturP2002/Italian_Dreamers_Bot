@@ -4,7 +4,7 @@ import { LikeHeart, MatchBanner } from "../components/LikeHeart";
 import { PhotoLightbox } from "../components/PhotoLightbox";
 import { type Language, t } from "../i18n/messages";
 import {
-  fetchCatalogProfile,
+  fetchCatalogProfileStrict,
   mediaUrl,
   toggleCatalogLike,
   type CatalogProfile,
@@ -19,11 +19,21 @@ export function CatalogProfileScreen({ language, me = null }: Props) {
   const { id } = useParams();
   const profileId = Number(id);
   const [profile, setProfile] = useState<CatalogProfile | null>(null);
+  const [loadError, setLoadError] = useState<"day_exhausted" | "missing" | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (!Number.isFinite(profileId)) return;
-    void fetchCatalogProfile(profileId).then(setProfile);
+    setLoadError(null);
+    void fetchCatalogProfileStrict(profileId)
+      .then((data) => {
+        setProfile(data);
+      })
+      .catch((e: unknown) => {
+        setProfile(null);
+        const msg = e instanceof Error ? e.message : String(e);
+        setLoadError(msg.includes("day_exhausted") ? "day_exhausted" : "missing");
+      });
   }, [profileId]);
 
   if (!profile) {
@@ -32,7 +42,19 @@ export function CatalogProfileScreen({ language, me = null }: Props) {
         <Link to="/" className="work-back work-back--sticky">
           ← {t(language, "backHome")}
         </Link>
-        <p className="home-meta">{t(language, "saving")}</p>
+        <Link to="/catalog" className="work-back">
+          ← {t(language, "catalogTitle")}
+        </Link>
+        {loadError === "day_exhausted" ? (
+          <>
+            <h1 className="work-title">{t(language, "catalogDayDoneTitle")}</h1>
+            <p className="home-meta">{t(language, "catalogDayDoneBody")}</p>
+          </>
+        ) : loadError === "missing" ? (
+          <p className="home-meta">{t(language, "errorGeneric")}</p>
+        ) : (
+          <p className="home-meta">{t(language, "saving")}</p>
+        )}
       </section>
     );
   }

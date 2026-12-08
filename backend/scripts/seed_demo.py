@@ -278,6 +278,12 @@ async def make_npc(
     return user, profile
 
 
+def _pair(text: str, translated: str | None = None) -> tuple[str, str]:
+    """Original + other-language text so Перевод/Оригинал is testable in demo."""
+    other = (translated or text).strip()
+    return text.strip(), other
+
+
 async def ensure_thread(
     session,
     *,
@@ -285,10 +291,15 @@ async def ensure_thread(
     recipient_profile: Profile,
     status: str,
     letter: str,
+    letter_tr: str | None = None,
     reply: str | None = None,
-    messages: list[tuple[int, str]] | None = None,
+    reply_tr: str | None = None,
+    messages: list[tuple[int, str] | tuple[int, str, str]] | None = None,
     hours_ago: int = 2,
 ) -> MessageRequest:
+    letter_src, letter_dst = _pair(letter, letter_tr)
+    reply_src, reply_dst = _pair(reply, reply_tr) if reply else (None, None)
+
     existing = (
         await session.execute(
             select(MessageRequest).where(
@@ -298,6 +309,34 @@ async def ensure_thread(
         )
     ).scalar_one_or_none()
     if existing:
+        # Patch older seeds where translation == original (toggle looked broken).
+        if existing.text_translated == existing.text and letter_dst != letter_src:
+            existing.text = letter_src
+            existing.text_translated = letter_dst
+        if reply_src and existing.reply_text and existing.reply_text_translated == existing.reply_text:
+            if reply_dst and reply_dst != reply_src:
+                existing.reply_text = reply_src
+                existing.reply_text_translated = reply_dst
+        if messages:
+            rows = (
+                await session.execute(
+                    select(ChatMessage)
+                    .where(ChatMessage.message_request_id == existing.id)
+                    .order_by(ChatMessage.id.asc())
+                )
+            ).scalars().all()
+            for row, spec in zip(rows, messages):
+                if len(spec) == 3:
+                    _uid, src, dst = spec
+                else:
+                    _uid, src = spec
+                    dst = src
+                if row.text_translated == row.text and dst != src:
+                    row.text = src
+                    row.text_translated = dst
+                    session.add(row)
+        session.add(existing)
+        await session.flush()
         return existing
 
     now = utcnow()
@@ -307,10 +346,10 @@ async def ensure_thread(
         sender_user_id=sender.id,
         profile_owner_user_id=recipient_profile.user_id,
         profile_name_snapshot=recipient_profile.name,
-        text=letter,
-        text_translated=letter,
-        reply_text=reply,
-        reply_text_translated=reply,
+        text=letter_src,
+        text_translated=letter_dst,
+        reply_text=reply_src,
+        reply_text_translated=reply_dst,
         sender_name=sender.stated_name or sender.telegram_first_name,
         sender_age=sender.stated_age,
         status=status,
@@ -328,13 +367,19 @@ async def ensure_thread(
     await session.flush()
 
     if messages:
-        for i, (uid, text) in enumerate(messages):
+        for i, spec in enumerate(messages):
+            if len(spec) == 3:
+                uid, text, translated = spec
+            else:
+                uid, text = spec
+                translated = text
+            src, dst = _pair(text, translated)
             session.add(
                 ChatMessage(
                     message_request_id=mr.id,
                     sender_user_id=uid,
-                    text=text,
-                    text_translated=text,
+                    text=src,
+                    text_translated=dst,
                     created_at=created + timedelta(minutes=30 + i * 12),
                 )
             )
@@ -407,20 +452,42 @@ async def main() -> None:
             u, p = await make_npc(session, idx=i, gender="female" if i % 2 else "male", photos=photos, with_plus=False)
             guests.append((u, p))
 
-        # Artur ↔ Polina active chat
+        # Artur ↔ Polina active chat (RU originals + IT translations for toggle QA)
         await ensure_thread(
             session,
             sender=artur,
             recipient_profile=polina_p,
             status=MessageRequestStatus.CHATTING.value,
             letter="Полина, привет! Давай сверим экраны Plus и каталог на живых данных.",
+            letter_tr="Polina, ciao! Controlliamo le schermate Plus e il catalogo sui dati reali.",
             reply="Привет! Да, смотрю — напиши, что проверить первым.",
+            reply_tr="Ciao! Sì, sto guardando — dimmi cosa controllare per prima.",
             messages=[
-                (artur.id, "Полина, привет! Давай сверим экраны Plus и каталог на живых данных."),
-                (polina.id, "Привет! Да, смотрю — напиши, что проверить первым."),
-                (artur.id, "Каталог, чаты, лайки и экран подписки. Я накидал демо-профили."),
-                (polina.id, "Ок, захожу в «Участники» и «Сообщения»."),
-                (artur.id, "Если что-то режет глаз по текстам IT — кидай скрин."),
+                (
+                    artur.id,
+                    "Полина, привет! Давай сверим экраны Plus и каталог на живых данных.",
+                    "Polina, ciao! Controlliamo le schermate Plus e il catalogo sui dati reali.",
+                ),
+                (
+                    polina.id,
+                    "Привет! Да, смотрю — напиши, что проверить первым.",
+                    "Ciao! Sì, sto guardando — dimmi cosa controllare per prima.",
+                ),
+                (
+                    artur.id,
+                    "Каталог, чаты, лайки и экран подписки. Я накидал демо-профили.",
+                    "Catalogo, chat, like e schermata abbonamento. Ho creato profili demo.",
+                ),
+                (
+                    polina.id,
+                    "Ок, захожу в «Участники» и «Сообщения».",
+                    "Ok, entro in «Partecipanti» e «Messaggi».",
+                ),
+                (
+                    artur.id,
+                    "Если что-то режет глаз по текстам IT — кидай скрин.",
+                    "Se qualcosa nei testi IT non va — mandami uno screenshot.",
+                ),
             ],
             hours_ago=5,
         )
@@ -434,11 +501,25 @@ async def main() -> None:
                 recipient_profile=p,
                 status=MessageRequestStatus.CHATTING.value,
                 letter=f"Привет, {p.name}! Понравилась твоя анкета — как тебе Милан зимой?",
+                letter_tr=f"Ciao {p.name}! Mi è piaciuto il tuo profilo — com'è Milano in inverno?",
                 reply=f"Привет, Артур! Спасибо 🙂 В {p.city} сейчас уютно, а ты откуда?",
+                reply_tr=f"Ciao Artur! Grazie 🙂 A {p.city} ora è accogliente, e tu di dove sei?",
                 messages=[
-                    (artur.id, f"Привет, {p.name}! Понравилась твоя анкета — как тебе Милан зимой?"),
-                    (u.id, f"Привет, Артур! Спасибо 🙂 В {p.city} сейчас уютно, а ты откуда?"),
-                    (artur.id, "Я в Милане. Может, кофе на выходных?"),
+                    (
+                        artur.id,
+                        f"Привет, {p.name}! Понравилась твоя анкета — как тебе Милан зимой?",
+                        f"Ciao {p.name}! Mi è piaciuto il tuo profilo — com'è Milano in inverno?",
+                    ),
+                    (
+                        u.id,
+                        f"Привет, Артур! Спасибо 🙂 В {p.city} сейчас уютно, а ты откуда?",
+                        f"Ciao Artur! Grazie 🙂 A {p.city} ora è accogliente, e tu di dove sei?",
+                    ),
+                    (
+                        artur.id,
+                        "Я в Милане. Может, кофе на выходных?",
+                        "Sono a Milano. Magari un caffè nel weekend?",
+                    ),
                 ],
                 hours_ago=8 + i,
             )
@@ -451,6 +532,7 @@ async def main() -> None:
                 recipient_profile=artur_p,
                 status=MessageRequestStatus.PENDING.value,
                 letter=f"Артур, привет! Я {p.name} из {p.city}. Увидела анкету — давай познакомимся?",
+                letter_tr=f"Artur, ciao! Sono {p.name} di {p.city}. Ho visto il profilo — facciamo conoscenza?",
                 hours_ago=1 + i,
             )
 
@@ -462,6 +544,7 @@ async def main() -> None:
                 recipient_profile=p,
                 status=MessageRequestStatus.PENDING.value,
                 letter=f"Привет, {p.name}! Написал из Dreamers — расскажи, что любишь в Италии?",
+                letter_tr=f"Ciao {p.name}! Scrivo da Dreamers — cosa ti piace dell'Italia?",
                 hours_ago=12 + i,
             )
 
@@ -473,11 +556,25 @@ async def main() -> None:
                 recipient_profile=p,
                 status=MessageRequestStatus.CHATTING.value,
                 letter=f"Ciao {p.name}! Мне откликнулась твоя анкета. Как твой день?",
+                letter_tr=f"Ciao {p.name}! Il tuo profilo mi ha colpito. Com'è la tua giornata?",
                 reply=f"Ciao Polina! Рад знакомству. День хороший, работаю из {p.city}.",
+                reply_tr=f"Ciao Polina! Piacere. Giornata buona, lavoro da {p.city}.",
                 messages=[
-                    (polina.id, f"Ciao {p.name}! Мне откликнулась твоя анкета. Как твой день?"),
-                    (u.id, f"Ciao Polina! Рад знакомству. День хороший, работаю из {p.city}."),
-                    (polina.id, "Класс. А чем занимаешься, кроме работы?"),
+                    (
+                        polina.id,
+                        f"Ciao {p.name}! Мне откликнулась твоя анкета. Как твой день?",
+                        f"Ciao {p.name}! Il tuo profilo mi ha colpito. Com'è la tua giornata?",
+                    ),
+                    (
+                        u.id,
+                        f"Ciao Polina! Рад знакомству. День хороший, работаю из {p.city}.",
+                        f"Ciao Polina! Piacere. Giornata buona, lavoro da {p.city}.",
+                    ),
+                    (
+                        polina.id,
+                        "Класс. А чем занимаешься, кроме работы?",
+                        "Ottimo. E cosa fai oltre al lavoro?",
+                    ),
                 ],
                 hours_ago=6 + i,
             )
@@ -489,6 +586,7 @@ async def main() -> None:
                 recipient_profile=polina_p,
                 status=MessageRequestStatus.PENDING.value,
                 letter=f"Полина, привет! Я {p.name}. Хочется живого общения — напиши, если интересно.",
+                letter_tr=f"Polina, ciao! Sono {p.name}. Vorrei una chat vera — scrivi se ti interessa.",
                 hours_ago=2 + i,
             )
 
@@ -499,6 +597,7 @@ async def main() -> None:
                 recipient_profile=p,
                 status=MessageRequestStatus.PENDING.value,
                 letter=f"Привет, {p.name}! Понравился твой профиль — чем увлекаешься?",
+                letter_tr=f"Ciao {p.name}! Mi è piaciuto il tuo profilo — quali sono i tuoi hobby?",
                 hours_ago=10 + i,
             )
 

@@ -49,10 +49,22 @@ export function MessageCardScreen({ language, onCreditsChange }: Props) {
   }
 
   const isIncoming = item.direction === "incoming";
+  const letterHasPair = Boolean(item.text_translated && item.text_translated !== item.text);
   const letterText = showOriginal ? item.text : item.text_translated || item.text;
+  const letterSecondary =
+    letterHasPair ? (showOriginal ? item.text_translated : item.text) : null;
+  const replyHasPair = Boolean(
+    item.reply_text && item.reply_text_translated && item.reply_text_translated !== item.reply_text,
+  );
   const replyShown = showOriginal
     ? item.reply_text
     : item.reply_text_translated || item.reply_text;
+  const replySecondary =
+    replyHasPair && item.reply_text
+      ? showOriginal
+        ? item.reply_text_translated
+        : item.reply_text
+      : null;
 
   const onNotInterested = async () => {
     setBusy(true);
@@ -214,6 +226,7 @@ export function MessageCardScreen({ language, onCreditsChange }: Props) {
 
         <h2 className="letter-card__label">{t(language, "cardLetter")}</h2>
         <p className="letter-card__text">{letterText}</p>
+        {letterSecondary ? <p className="letter-card__original">{letterSecondary}</p> : null}
 
         {!isIncoming && item.status === "pending" && !item.profile_deleted ? (
           <p className="home-meta" style={{ padding: "0 16px 12px" }}>
@@ -229,6 +242,7 @@ export function MessageCardScreen({ language, onCreditsChange }: Props) {
           <>
             <h2 className="letter-card__label">{t(language, "reply")}</h2>
             <p className="letter-card__text">{replyShown}</p>
+            {replySecondary ? <p className="letter-card__original">{replySecondary}</p> : null}
           </>
         ) : null}
 

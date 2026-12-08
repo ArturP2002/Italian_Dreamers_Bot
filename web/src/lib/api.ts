@@ -713,6 +713,11 @@ export async function fetchCatalogProfile(id: number): Promise<CatalogProfile | 
   return apiFetch<CatalogProfile>(`/api/catalog/${id}`);
 }
 
+/** Throws with API detail (e.g. `day_exhausted`) so the profile screen can branch. */
+export async function fetchCatalogProfileStrict(id: number): Promise<CatalogProfile> {
+  return apiFetchJsonOrThrow<CatalogProfile>(`/api/catalog/${id}`);
+}
+
 export async function adminFetchRejectPresets(): Promise<AdminRejectPreset[]> {
   return (await apiFetch<AdminRejectPreset[]>("/api/admin/reject-presets")) ?? [];
 }

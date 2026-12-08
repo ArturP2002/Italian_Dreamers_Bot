@@ -2429,6 +2429,7 @@
 
 .letter-card__label,
 .letter-card__text,
+.letter-card__original,
 .letter-card__toggle,
 .letter-card__actions {
   padding-left: 16px;
@@ -2468,6 +2469,17 @@
   margin: 0 0 8px;
   line-height: 1.5;
   white-space: pre-wrap;
+}
+
+.letter-card__original {
+  margin: -4px 0 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(156, 143, 128, 0.25);
+  white-space: pre-wrap;
+  font-size: 13px;
+  line-height: 1.35;
+  opacity: 0.8;
+  font-style: italic;
 }
 
 .letter-card__notice,

@@ -164,11 +164,17 @@ export function ChatScreen({ language, me }: Props) {
           <p className="home-meta">{t(language, "chatEmpty")}</p>
         ) : null}
         {thread?.messages.map((m: ChatMessageItem) => {
-          // My own messages stay as I wrote them; the toggle switches the other side's text.
-          const shown = m.is_mine || showOriginal ? m.text : m.text_translated || m.text;
+          // Own messages stay as written. Peer: toggle picks primary; the other language sits under.
+          const original = m.text;
+          const translated = m.text_translated || m.text;
+          const hasPair = Boolean(m.text_translated && m.text_translated !== m.text);
+          const primary = m.is_mine || showOriginal ? original : translated;
+          const secondary =
+            !m.is_mine && hasPair ? (showOriginal ? translated : original) : null;
           return (
             <div key={m.id} className={`chat-bubble ${m.is_mine ? "is-mine" : "is-theirs"}`}>
-              <p className="chat-bubble__text">{shown}</p>
+              <p className="chat-bubble__text">{primary}</p>
+              {secondary ? <p className="chat-bubble__translation">{secondary}</p> : null}
             </div>
           );
         })}
