@@ -28,8 +28,13 @@ async def _channel_member_count(settings: Settings) -> int:
 @router.get("/config")
 async def public_config(settings: Settings = Depends(get_settings)) -> dict:
     """Public price/limit placeholders for Mini App UI (no secrets)."""
+    from app.database import async_session_factory
+    from app.services.product_limits import get_product_limits
+
     bot_username = await get_bot_username(settings)
     channel_members = await _channel_member_count(settings)
+    async with async_session_factory() as session:
+        product = await get_product_limits(session)
     return {
         "prices": {
             "message_credit_stars": settings.price_message_credit_stars,
@@ -42,6 +47,7 @@ async def public_config(settings: Settings = Depends(get_settings)) -> dict:
             "ad_slot_stars": settings.price_ad_slot_stars,
             "unlimited_sub_stars": settings.price_unlimited_sub_stars,
             "unlimited_sub_rub": settings.price_unlimited_sub_rub,
+            "unlimited_sub_eur": 15,
             "catalog_top_stars": settings.price_catalog_top_stars,
             "catalog_top_rub": settings.price_catalog_top_rub,
         },
@@ -50,6 +56,7 @@ async def public_config(settings: Settings = Depends(get_settings)) -> dict:
             "contact_per_day": settings.rate_contact_per_day,
             "max_pending_outgoing": settings.rate_max_pending_outgoing,
             "soft_ban_hours": settings.rate_soft_ban_hours,
+            **product.as_public_dict(),
         },
         "timezone": settings.app_timezone,
         "bot_username": bot_username,

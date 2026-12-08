@@ -100,9 +100,17 @@ async def notify_credits_cut_once(settings: Settings) -> int:
             try:
                 await send_message(settings, user.telegram_id, text)
                 user.credits_cut_notified_at = now
+                user.message_credits = 0
                 session.add(user)
                 sent += 1
             except Exception:
                 logger.exception("Credits-cut notify failed %s", user.telegram_id)
+        # Also wipe leftover balances for anyone already notified.
+        leftovers = await session.execute(
+            select(User).where(User.message_credits > 0).limit(200)
+        )
+        for user in leftovers.scalars().all():
+            user.message_credits = 0
+            session.add(user)
         await session.commit()
     return sent

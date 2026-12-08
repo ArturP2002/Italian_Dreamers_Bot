@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 import { LikeHeart } from "../components/LikeHeart";
 import { type Language, t } from "../i18n/messages";
 import { fetchCatalog, mediaUrl, toggleCatalogLike, type CatalogCard, type MeUser } from "../lib/api";
-import { formatCount } from "../lib/writePath";
 
 type Props = { language: Language; me?: MeUser | null };
 
@@ -12,8 +11,9 @@ type GenderFilter = "all" | "female" | "male";
 export function CatalogScreen({ language, me = null }: Props) {
   const navigate = useNavigate();
   const [isRegistered, setIsRegistered] = useState<boolean>(me?.is_registered !== false);
-  const [totalCount, setTotalCount] = useState<number | null>(null);
   const [gateReached, setGateReached] = useState(false);
+  const [dayExhausted, setDayExhausted] = useState(false);
+  const [channelUrl, setChannelUrl] = useState<string | null>(null);
   const [items, setItems] = useState<CatalogCard[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [gender, setGender] = useState<GenderFilter | null>(null);
@@ -51,8 +51,9 @@ export function CatalogScreen({ language, me = null }: Props) {
           setGender("all");
         }
         setIsRegistered(page.is_registered !== false);
-        setTotalCount(page.total_count ?? null);
         setGateReached(Boolean(page.gate_reached));
+        setDayExhausted(Boolean(page.day_exhausted));
+        setChannelUrl(page.channel_url ?? null);
         setItems((prev) => (reset ? page.items : [...prev, ...page.items]));
         setCursor(page.next_cursor);
       } catch {
@@ -77,12 +78,13 @@ export function CatalogScreen({ language, me = null }: Props) {
   };
 
   const guest = !isRegistered;
-  const showGate = guest && (gateReached || items.some((i) => i.blurred));
+  const showDayDone = dayExhausted;
+  const showGate = guest && !showDayDone && (gateReached || items.some((i) => i.blurred));
   const goCreateProfile = () => navigate("/profile");
 
   return (
     <section
-      className={`screen screen--milky screen--catalog${showGate ? " screen--with-sheet" : ""}`}
+      className={`screen screen--milky screen--catalog${showGate || showDayDone ? " screen--with-sheet" : ""}`}
     >
       <Link to="/" className="work-back work-back--sticky">
         ← {t(language, "backHome")}
@@ -210,8 +212,12 @@ export function CatalogScreen({ language, me = null }: Props) {
                           );
                         })
                         .catch((e: unknown) => {
-                          if (e instanceof Error && e.message.includes("registration_required")) {
+                          const msg = e instanceof Error ? e.message : String(e);
+                          if (msg.includes("registration_required") || msg.includes("create_profile")) {
                             goCreateProfile();
+                          } else if (msg.includes("day_exhausted")) {
+                            setDayExhausted(true);
+                            setError(t(language, "catalogDayDoneTitle"));
                           }
                         });
                     }}
@@ -238,7 +244,7 @@ export function CatalogScreen({ language, me = null }: Props) {
 
       {items.length === 0 && !busy ? (
         <p className="home-meta">
-          {t(language, guest ? "catalogGateTomorrow" : "catalogEmpty")}
+          {t(language, showDayDone ? "catalogDayDoneTitle" : guest ? "catalogGateTomorrow" : "catalogEmpty")}
         </p>
       ) : null}
 
@@ -253,14 +259,24 @@ export function CatalogScreen({ language, me = null }: Props) {
         </button>
       ) : null}
 
+      {showDayDone ? (
+        <aside className="catalog-gate" role="dialog" aria-label={t(language, "catalogDayDoneTitle")}>
+          <h2 className="catalog-gate__title">{t(language, "catalogDayDoneTitle")}</h2>
+          <p className="catalog-gate__body">{t(language, "catalogDayDoneBody")}</p>
+          {channelUrl ? (
+            <a className="btn btn--plum btn--block btn--pill" href={channelUrl} target="_blank" rel="noreferrer">
+              {t(language, "catalogDayDoneChannel")}
+            </a>
+          ) : null}
+        </aside>
+      ) : null}
+
       {showGate ? (
         <aside className="catalog-gate" role="dialog" aria-label={t(language, "catalogGateTitle")}>
           <h2 className="catalog-gate__title">{t(language, "catalogGateTitle")}</h2>
           <p className="catalog-gate__body">
             <strong>{t(language, "catalogGateBodyA")}</strong>
             {t(language, "catalogGateBodyB")}
-            <strong>{formatCount(totalCount ?? 0, language)}</strong>
-            {t(language, "catalogGateBodyC")}
           </p>
           <button
             type="button"

@@ -17,14 +17,6 @@ import {
 } from "../lib/api";
 import { openStarsInvoice } from "../lib/telegramPay";
 
-function formatMembers(n: number, language: Language): string {
-  try {
-    return n.toLocaleString(language === "it" ? "it-IT" : "ru-RU");
-  } catch {
-    return String(n);
-  }
-}
-
 type Props = {
   language: Language;
   me: MeUser | null;
@@ -89,7 +81,6 @@ export function HomeScreen({ language, me, onLanguageChange, onMeRefresh }: Prop
   const [likesReceived, setLikesReceived] = useState(0);
   const [newToday, setNewToday] = useState(0);
   const [channelUrl, setChannelUrl] = useState("https://t.me/italiandreamers");
-  const [channelMembers, setChannelMembers] = useState<number | null>(null);
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [travelOpen, setTravelOpen] = useState(false);
   const [travelBusy, setTravelBusy] = useState(false);
@@ -116,9 +107,6 @@ export function HomeScreen({ language, me, onLanguageChange, onMeRefresh }: Prop
       setConfig(cfg);
       const url = cfg?.channel_url?.trim();
       if (url) setChannelUrl(url);
-      if (cfg?.channel_members && cfg.channel_members > 0) {
-        setChannelMembers(cfg.channel_members);
-      }
     });
   }, []);
 
@@ -373,19 +361,24 @@ export function HomeScreen({ language, me, onLanguageChange, onMeRefresh }: Prop
           <img className="home-card__bg" src={homeAssets.credits} alt="" />
           <div className="home-card__veil" />
           <div className="home-card__body">
-            <h3 className="home-card__title">{t(language, "homeSubTitle")}</h3>
+            <h3 className="home-card__title">
+              {t(language, "homeSubTitle")}
+              {me?.has_unlimited ? (
+                <span className="home-sub-badge">{t(language, "homeSubPlusBadge")}</span>
+              ) : null}
+            </h3>
             <p className="home-card__hint">
               {me?.has_unlimited
                 ? tf(language, "homeSubActiveHint", {
                     date: me.unlimited_until
                       ? new Date(me.unlimited_until).toLocaleDateString(
                           language === "it" ? "it-IT" : "ru-RU",
-                          { day: "numeric", month: "short" },
+                          { day: "numeric", month: "long" },
                         )
                       : "—",
                   })
-                : (me?.unread_locked_count ?? 0) > 0
-                  ? tf(language, "homeSubLockedHint", { n: me?.unread_locked_count ?? 0 })
+                : me?.unlimited_until
+                  ? t(language, "homeSubExpiredHint")
                   : t(language, "homeSubNoneHint")}
             </p>
           </div>
@@ -413,9 +406,6 @@ export function HomeScreen({ language, me, onLanguageChange, onMeRefresh }: Prop
             <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
               <path d="M9.8 15.5 9.6 19c.3 0 .5-.1.7-.3l1.7-1.6 3.5 2.6c.6.3 1.1.2 1.3-.6l2.3-10.9c.2-.9-.3-1.3-.9-1.1L4.2 11.2c-.9.3-.9.8-.2 1l3.5 1.1 8.1-5.1c.4-.2.7 0 .4.3l-6.2 7z" />
             </svg>
-          </span>
-          <span className="home-channel-card__count">
-            {channelMembers != null ? formatMembers(channelMembers, language) : "…"}
           </span>
           <span className="home-channel-card__heart" aria-hidden>
             <img src={homeAssets.channelHeart} alt="" />

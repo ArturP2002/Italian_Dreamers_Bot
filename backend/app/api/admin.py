@@ -1130,3 +1130,45 @@ async def admin_resolve_complaint(
         session, complaint, status=body.status, admin_note=body.admin_note
     )
     return _complaint_out(complaint)
+
+
+class ProductLimitsOut(BaseModel):
+    guest_daily_views: int
+    plus_daily_views: int
+    plus_daily_likes: int
+    plus_daily_new_chats: int
+    gift_conversations: int
+    catalog_recycle_days: int
+
+
+class ProductLimitsUpdate(BaseModel):
+    guest_daily_views: int | None = Field(default=None, ge=0, le=500)
+    plus_daily_views: int | None = Field(default=None, ge=0, le=500)
+    plus_daily_likes: int | None = Field(default=None, ge=0, le=500)
+    plus_daily_new_chats: int | None = Field(default=None, ge=0, le=500)
+    gift_conversations: int | None = Field(default=None, ge=0, le=50)
+    catalog_recycle_days: int | None = Field(default=None, ge=1, le=365)
+
+
+@router.get("/product-limits", response_model=ProductLimitsOut)
+async def admin_get_product_limits(
+    _auth: AuthContext = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> ProductLimitsOut:
+    from app.services.product_limits import get_product_limits
+
+    limits = await get_product_limits(session)
+    return ProductLimitsOut(**limits.as_public_dict())
+
+
+@router.put("/product-limits", response_model=ProductLimitsOut)
+async def admin_put_product_limits(
+    body: ProductLimitsUpdate,
+    _auth: AuthContext = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> ProductLimitsOut:
+    from app.services.product_limits import set_product_limits
+
+    updates = {k: v for k, v in body.model_dump().items() if v is not None}
+    limits = await set_product_limits(session, updates)
+    return ProductLimitsOut(**limits.as_public_dict())

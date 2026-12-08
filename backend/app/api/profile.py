@@ -274,6 +274,9 @@ async def update_profile(
         profile.moderation_feedback = None
 
     session.add(profile)
+    from app.services.registration import grant_starter_gifts
+
+    await grant_starter_gifts(session, auth.user)
     await session.commit()
     profile = await get_user_profile(session, auth.user.id)
     assert profile is not None
@@ -344,6 +347,9 @@ async def upload_photo(
         position=next_pos,
     )
     session.add(photo)
+    from app.services.registration import grant_starter_gifts
+
+    await grant_starter_gifts(session, auth.user)
     await session.commit()
     await session.refresh(profile, attribute_names=["photos"])
     return _serialize(profile)

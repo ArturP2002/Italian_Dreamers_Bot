@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { type Language, t, tf } from "../i18n/messages";
+import { homeAssets } from "../assets/backgrounds";
+import { type Language, t } from "../i18n/messages";
 import { fetchReferral, type ReferralInfo } from "../lib/api";
 
 type Props = { language: Language };
@@ -35,41 +36,58 @@ export function ReferralScreen({ language }: Props) {
   };
 
   const invited = info?.invited_count ?? 0;
-  const perFriend = info?.bonus_top_days ?? 3;
-  const topDays = info?.top_days_earned ?? invited * perFriend;
+  const withPlus = info?.plus_invited_count ?? 0;
+  const topDays = info?.top_days_earned ?? 0;
 
   return (
-    <section className="screen screen--milky">
+    <section className="screen screen--milky referral-screen">
       <Link to="/" className="work-back work-back--sticky">
         ← {t(language, "backHome")}
       </Link>
-      <h1 className="work-title">{t(language, "referralTitle")}</h1>
-      <p className="work-body">{t(language, "referralBody")}</p>
+
+      <article className="referral-hero">
+        <img className="referral-hero__bg" src={homeAssets.referral} alt="" />
+        <div className="referral-hero__veil" />
+        <div className="referral-hero__body">
+          <h1 className="referral-hero__title">{t(language, "referralTitle")}</h1>
+          <p className="referral-hero__sub">{t(language, "referralBody")}</p>
+        </div>
+      </article>
+
+      <ol className="referral-steps">
+        <li>
+          <span className="referral-steps__n">1</span>
+          <span>{t(language, "referralStep1")}</span>
+        </li>
+        <li>
+          <span className="referral-steps__n">2</span>
+          <span>{t(language, "referralStep2")}</span>
+        </li>
+        <li>
+          <span className="referral-steps__n">3</span>
+          <span>{t(language, "referralStep3")}</span>
+        </li>
+      </ol>
 
       {info ? (
         <div className="referral-box">
-          <div className="referral-reward">
-            <strong>{t(language, "referralRewardTitle")}</strong>
-            <span>{t(language, "referralRewardHint")}</span>
-          </div>
-
-          <div className="referral-stats">
+          <div className="referral-stats referral-stats--3">
             <div className="referral-stat">
-              <span>{t(language, "referralInvited")}</span>
               <strong>{invited}</strong>
+              <span>{t(language, "referralInvited")}</span>
             </div>
             <div className="referral-stat">
-              <span>{t(language, "referralTopDays")}</span>
+              <strong>{withPlus}</strong>
+              <span>{t(language, "referralWithPlus")}</span>
+            </div>
+            <div className="referral-stat">
               <strong>{topDays}</strong>
+              <span>{t(language, "referralTopDays")}</span>
             </div>
           </div>
-
-          {info.bonus_credits > 0 ? (
-            <p className="referral-box__bonus">{tf(language, "referralBonus", { n: info.bonus_credits })}</p>
-          ) : null}
 
           <code className="referral-box__link">{info.link}</code>
-          <button type="button" className="btn btn--block btn--dark" onClick={onShare}>
+          <button type="button" className="btn btn--block btn--champagne" onClick={onShare}>
             {t(language, "referralShare")}
           </button>
           <button

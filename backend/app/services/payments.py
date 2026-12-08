@@ -478,53 +478,20 @@ async def complete_credit_payment(
     payment: Payment,
     telegram_charge_id: str | None,
 ) -> User:
+    """Plus-only: mark payment completed but do not grant message credits."""
     result = await session.execute(select(User).where(User.id == payment.user_id))
     user = result.scalar_one()
 
     if payment.status == PaymentStatus.COMPLETED.value:
         return user
 
-    is_pack = payment.product == PaymentProduct.MESSAGE_PACK_10.value
-    delta = settings.message_pack_size if is_pack else 1
-
     payment.status = PaymentStatus.COMPLETED.value
-    payment.completed_at = datetime.now(timezone.utc)
+    payment.completed_at = utcnow()
     _mark_provider_paid(payment, provider_payment_id=telegram_charge_id)
     session.add(payment)
-
-    user.message_credits += delta
-    session.add(user)
-    session.add(
-        CreditLedgerEntry(
-            user_id=user.id,
-            entry_type=LedgerEntryType.PURCHASE.value,
-            delta=delta,
-            balance_after=user.message_credits,
-            payment_id=payment.id,
-            message_request_id=payment.related_message_request_id,
-            note="pack_10" if is_pack else "credit_1",
-        )
-    )
     await session.commit()
     await session.refresh(user)
-
-    lang = user.language_code if user.language_code in {"ru", "it"} else "ru"
-    if lang == "it":
-        text = (
-            f"✅ Pagamento ricevuto. Crediti: <b>{user.message_credits}</b>.\n"
-            "Apri l’app per sbloccare la chat."
-        )
-    else:
-        text = (
-            f"✅ Оплата получена. Кредитов: <b>{user.message_credits}</b>.\n"
-            "Откройте Mini App, чтобы разблокировать чат."
-        )
-    await send_message(settings, user.telegram_id, text)
-
-    await session.refresh(user)
-    await _auto_unlock_after_purchase(session, settings, user=user, payment=payment)
-    result = await session.execute(select(User).where(User.id == payment.user_id))
-    return result.scalar_one()
+    return user
 
 
 async def create_ad_payment(
@@ -744,6 +711,8 @@ async def _upsert_subscription(
             existing.telegram_charge_id = charge_id
         existing.payment_id = payment.id
     session.add(existing)
+    user.last_unlimited_until = existing.expires_at
+    session.add(user)
     await apply_top_for_user(session, user.id, existing.expires_at)
     return existing
 

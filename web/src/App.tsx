@@ -177,6 +177,8 @@ export default function App() {
       } else if (param.startsWith("catalog_")) {
         const id = Number(param.slice("catalog_".length));
         if (Number.isFinite(id) && id > 0) navigate(`/catalog/${id}`, { replace: true });
+      } else if (param === "profile") {
+        navigate("/profile", { replace: true });
       }
       setDeepLinkHandled(true);
     })();

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.models import Profile, ProfileStatus, User
 from app.services.entitlements import has_unlimited
@@ -21,6 +22,18 @@ def profile_is_registered(profile: Profile | None) -> bool:
     return profile.status in REGISTERED_STATUSES
 
 
+def profile_has_mini_anketa(profile: Profile | None) -> bool:
+    """Short anketa: name + age 18+ + at least one photo (draft ok)."""
+    if profile is None:
+        return False
+    if not (profile.name or "").strip():
+        return False
+    if int(profile.age or 0) < 18:
+        return False
+    photos = getattr(profile, "photos", None) or []
+    return len(photos) > 0
+
+
 async def user_is_registered(session: AsyncSession, user_id: int) -> bool:
     result = await session.execute(select(Profile).where(Profile.user_id == user_id))
     return profile_is_registered(result.scalar_one_or_none())
@@ -31,12 +44,22 @@ async def user_can_use_app(session: AsyncSession, user_id: int) -> bool:
     return await has_unlimited(session, user_id)
 
 
-async def grant_starter_gifts(session: AsyncSession, user: User) -> bool:
-    """Give 3 gift conversations once. Does NOT add message_credits (Plus-only)."""
+async def grant_starter_gifts(session: AsyncSession, user: User, *, gift_count: int | None = None) -> bool:
+    """Give gift conversations once — only when short anketa exists."""
     if user.gift_credits_granted:
         return False
+    result = await session.execute(
+        select(Profile).where(Profile.user_id == user.id).options(selectinload(Profile.photos))
+    )
+    profile = result.scalar_one_or_none()
+    if not profile_has_mini_anketa(profile):
+        return False
+    if gift_count is None:
+        from app.services.product_limits import get_product_limits
+
+        gift_count = (await get_product_limits(session)).gift_conversations
     user.gift_credits_granted = True
-    user.gift_credits_left = 3
+    user.gift_credits_left = max(0, int(gift_count))
     session.add(user)
     return True
 

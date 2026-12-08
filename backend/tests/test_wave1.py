@@ -121,7 +121,8 @@ def test_contacts_hidden_until_chat_unlocks() -> None:
     assert pending.counterpart_telegram_link is None
 
     mr.status = MessageRequestStatus.CHATTING.value
-    open_chat = _serialize_request(mr, owner)
+    mr.sender_telegram_shared_at = datetime.now(timezone.utc)
+    open_chat = _serialize_request(mr, owner, has_unlimited=True)
     assert open_chat.can_chat is True
     assert open_chat.counterpart_username == "bob"
     assert open_chat.counterpart_telegram_link == "https://t.me/bob"

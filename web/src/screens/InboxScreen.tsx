@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { type Language, type MessageKey, t, tf } from "../i18n/messages";
 import { fetchInbox, hideMessage, mediaUrl, type MeUser, type MessageRequestItem } from "../lib/api";
 import { counterpartIsMale, openTelegramUrl } from "../lib/writePath";
@@ -160,6 +160,7 @@ function SwipeRow({
 }
 
 export function InboxScreen({ language, me, onMeRefresh }: Props) {
+  const navigate = useNavigate();
   const [items, setItems] = useState<MessageRequestItem[]>([]);
   const [pending, setPending] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -213,11 +214,30 @@ export function InboxScreen({ language, me, onMeRefresh }: Props) {
       <li key={item.id}>
         <SwipeRow hideLabel={t(language, "hideThread")} onHide={() => void onHide(item.id)}>
           <Link to={itemPath(item)} className={`inbox-card${moved ? " inbox-card--moved" : ""}`}>
-            <div className="inbox-card__photo">
+            <div
+              className="inbox-card__photo"
+              role={item.counterpart_profile_id ? "link" : undefined}
+              onClick={(e) => {
+                if (!item.counterpart_profile_id) return;
+                e.preventDefault();
+                e.stopPropagation();
+                navigate(`/catalog/${item.counterpart_profile_id}`);
+              }}
+            >
               {photo ? <img src={mediaUrl(photo)} alt="" /> : <span>{initial.slice(0, 1)}</span>}
             </div>
             <div className="inbox-card__body">
-              <strong>{cardTitle(item)}</strong>
+              <strong
+                role={item.counterpart_profile_id ? "link" : undefined}
+                onClick={(e) => {
+                  if (!item.counterpart_profile_id) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  navigate(`/catalog/${item.counterpart_profile_id}`);
+                }}
+              >
+                {cardTitle(item)}
+              </strong>
               <span className={`inbox-card__status inbox-card__status--${pill.tone}`}>
                 {t(language, pill.key)}
               </span>

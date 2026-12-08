@@ -64,14 +64,14 @@ def test_outgoing_replied_hides_reply_until_unlock() -> None:
     mr.sender = sender
     mr.profile = profile
 
-    out = _serialize_request(mr, sender)
+    out = _serialize_request(mr, sender, has_unlimited=True)
     assert out.direction == "outgoing"
     assert out.can_unlock is True
     assert out.can_chat is False
     assert out.reply_text is None
     assert out.reply_text_translated is None
 
-    incoming = _serialize_request(mr, owner)
+    incoming = _serialize_request(mr, owner, has_unlimited=True)
     assert incoming.direction == "incoming"
     assert incoming.reply_text == "Ciao!"
     assert incoming.can_reply is False
@@ -95,12 +95,12 @@ def test_expired_allows_recipient_reply() -> None:
     mr.sender = sender
     mr.profile = profile
 
-    incoming = _serialize_request(mr, owner)
+    incoming = _serialize_request(mr, owner, has_unlimited=True)
     assert incoming.can_reply is True
     assert incoming.can_reject is False
     assert incoming.can_unlock is False
 
-    outgoing = _serialize_request(mr, sender)
+    outgoing = _serialize_request(mr, sender, has_unlimited=True)
     assert outgoing.can_unlock is False
     assert outgoing.can_chat is False
 

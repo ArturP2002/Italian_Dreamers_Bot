@@ -60,6 +60,7 @@ async def send_message(
     reply_markup: dict | None = None,
     parse_mode: str | None = "HTML",
     disable_link_preview: bool = False,
+    link_preview: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     body: dict[str, Any] = {"chat_id": chat_id, "text": text}
     if parse_mode:
@@ -68,7 +69,28 @@ async def send_message(
         body["reply_markup"] = reply_markup
     if disable_link_preview:
         body["link_preview_options"] = {"is_disabled": True}
+    elif link_preview:
+        body["link_preview_options"] = link_preview
     return await telegram_call(settings, "sendMessage", json=body)
+
+
+async def download_file_bytes(settings: Settings, file_id: str) -> bytes | None:
+    """Download a Telegram file_id to raw bytes (for building local thumbs)."""
+    if _is_placeholder_token(settings.bot_token) or not file_id:
+        return None
+    try:
+        meta = await telegram_call(settings, "getFile", json={"file_id": file_id})
+        file_path = (meta.get("result") or {}).get("file_path")
+        if not file_path:
+            return None
+        url = f"https://api.telegram.org/file/bot{settings.bot_token}/{file_path}"
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            response = await client.get(url)
+            response.raise_for_status()
+            return response.content
+    except Exception:
+        logger.exception("download_file_bytes failed for %s", file_id[:24])
+        return None
 
 
 def _stars_invoice_body(

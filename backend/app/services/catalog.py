@@ -190,13 +190,20 @@ def _interleave(tops: list[Profile], news: list[Profile]) -> list[Profile]:
     return out
 
 
+# After Plus ends, profile stays in «Участники» for this many days (PDF §2 / 13.6).
+CATALOG_PLUS_GRACE_DAYS = 30
+
+
 def _active_plus_user_ids_subq():
-    """Users with Dreamers Plus still valid (active or canceled-until-expiry)."""
+    """Users visible in catalog: active Plus OR within 30-day post-expiry grace."""
+    from datetime import timedelta
+
     now = utcnow()
+    grace_floor = now - timedelta(days=CATALOG_PLUS_GRACE_DAYS)
     return (
         select(Subscription.user_id)
         .where(
-            Subscription.expires_at > now,
+            Subscription.expires_at > grace_floor,
             Subscription.status.in_(
                 [SubscriptionStatus.ACTIVE.value, SubscriptionStatus.CANCELED.value]
             ),
@@ -305,7 +312,27 @@ async def list_catalog(
         if featured_ids:
             rest_stmt = rest_stmt.where(Profile.id.notin_(list(featured_ids)))
         rest_rows = list((await session.execute(rest_stmt)).scalars().unique().all())
-        rest_rows.sort(key=lambda p: (_activity_ts(p), p.id), reverse=True)
+        # Order: unseen → active (by activity) → recyclable after N days without ♡/message.
+        from app.services.catalog_impressions import (
+            impression_map,
+            liked_or_messaged_ids,
+            split_for_feed,
+        )
+        from app.services.product_limits import get_product_limits
+
+        limits = await get_product_limits(session)
+        impressions = await impression_map(session, viewer.id)
+        engaged = await liked_or_messaged_ids(session, viewer.id, [p.id for p in rest_rows])
+        unseen, recycle, active = split_for_feed(
+            rest_rows,
+            impressions=impressions,
+            engaged_ids=engaged,
+            recycle_days=limits.catalog_recycle_days,
+            now=now,
+        )
+        active.sort(key=lambda p: (_activity_ts(p), p.id), reverse=True)
+        recycle.sort(key=lambda p: (_activity_ts(p), p.id), reverse=True)
+        rest_rows = unseen + active + recycle
 
         start = 0
         if phase == "r" and rest_ts is not None and rest_id:

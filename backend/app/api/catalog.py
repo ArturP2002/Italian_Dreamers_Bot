@@ -55,6 +55,8 @@ class CatalogPage(BaseModel):
     free_remaining: int | None = None
     total_count: int | None = None
     gate_reached: bool = False
+    day_exhausted: bool = False
+    channel_url: str | None = None
 
 
 class CatalogProfileOut(CatalogCard):
@@ -118,15 +120,15 @@ async def catalog_stats(
     auth: AuthContext = Depends(get_auth_context),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    from app.services.catalog_gate import live_catalog_count, new_today_count, waiting_teaser_urls
+    from app.services.catalog_gate import new_today_count, waiting_teaser_urls
     from app.services.registration import profile_is_registered
 
     own = await get_user_profile(session, auth.user.id)
-    count = await live_catalog_count(session)
     today = await new_today_count(session)
     teasers = await waiting_teaser_urls(session, auth.user.gender or (own.gender if own else None))
+    # Never expose absolute people count in the product UI.
     return {
-        "total_count": count,
+        "total_count": None,
         "new_today_count": today,
         "is_registered": profile_is_registered(own),
         "teaser_photo_urls": teasers,
@@ -161,8 +163,13 @@ async def catalog_feed(
     limit: int = Query(default=20, ge=1, le=50),
     auth: AuthContext = Depends(get_auth_context),
     session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> CatalogPage:
-    from app.services.catalog_gate import GUEST_DAILY_LIMIT, list_guest_catalog, live_catalog_count
+    from app.services.catalog_gate import list_guest_catalog
+    from app.services.catalog_impressions import record_impressions
+    from app.services.daily_usage import get_or_create_usage
+    from app.services.entitlements import has_unlimited
+    from app.services.product_limits import get_product_limits
     from app.services.registration import profile_is_registered
 
     own = await get_user_profile(session, auth.user.id)
@@ -172,17 +179,20 @@ async def catalog_feed(
     if chosen == "all":
         chosen = None
     registered = profile_is_registered(own)
-    total = await live_catalog_count(session)
+    plus = await has_unlimited(session, auth.user.id)
+    limits = await get_product_limits(session)
     lang = _viewer_lang(auth)
+    channel_url = settings.channel_url or None
 
-    if not registered:
-        profiles, seen_today, free_remaining = await list_guest_catalog(
-            session, viewer=auth.user, gender=chosen, limit=max(limit, GUEST_DAILY_LIMIT + 6)
+    # Guest / short anketa (not catalog-registered): daily free views then blur.
+    if not registered or not plus:
+        profiles, seen_today, free_remaining, daily_limit = await list_guest_catalog(
+            session, viewer=auth.user, gender=chosen, limit=max(limit, limits.guest_daily_views + 6)
         )
         written = await written_profile_ids(
             session, sender_id=auth.user.id, profile_ids=[p.id for p in profiles]
         )
-        max_clear = min(GUEST_DAILY_LIMIT, seen_today)
+        max_clear = min(daily_limit, seen_today)
         rebuilt = [
             _card(
                 p,
@@ -192,16 +202,36 @@ async def catalog_feed(
             )
             for idx, p in enumerate(profiles)
         ]
+        day_done = free_remaining <= 0
         return CatalogPage(
             items=rebuilt,
             next_cursor=None,
             gender=chosen,
             is_registered=False,
             free_remaining=free_remaining,
-            total_count=total,
-            gate_reached=any(c.blurred for c in rebuilt) or free_remaining <= 0,
+            total_count=None,
+            gate_reached=any(c.blurred for c in rebuilt) or day_done,
+            day_exhausted=day_done,
+            channel_url=channel_url,
         )
 
+    usage = await get_or_create_usage(session, auth.user.id)
+    used = int(usage.catalog_views or 0)
+    remaining = max(0, limits.plus_daily_views - used)
+    if remaining <= 0:
+        return CatalogPage(
+            items=[],
+            next_cursor=None,
+            gender=chosen,
+            is_registered=True,
+            free_remaining=0,
+            total_count=None,
+            gate_reached=True,
+            day_exhausted=True,
+            channel_url=channel_url,
+        )
+
+    page_limit = min(limit, remaining)
     profiles, written, next_cursor = await list_catalog(
         session,
         viewer=auth.user,
@@ -210,9 +240,17 @@ async def catalog_feed(
         age_max=age_max,
         verified=verified,
         cursor=cursor,
-        limit=limit,
+        limit=page_limit,
     )
     ids = [p.id for p in profiles]
+    if ids:
+        await record_impressions(session, auth.user.id, ids)
+        usage.catalog_views = used + len(ids)
+        session.add(usage)
+        await session.commit()
+    remaining_after = max(0, limits.plus_daily_views - int(usage.catalog_views or 0))
+    if remaining_after <= 0:
+        next_cursor = None
     liked = await liked_profile_ids(session, auth.user.id, ids)
     matched = await matched_profile_ids(
         session,
@@ -234,7 +272,11 @@ async def catalog_feed(
         next_cursor=next_cursor,
         gender=chosen,
         is_registered=True,
-        total_count=total,
+        free_remaining=remaining_after,
+        total_count=None,
+        gate_reached=remaining_after <= 0,
+        day_exhausted=remaining_after <= 0,
+        channel_url=channel_url,
     )
 
 
@@ -245,14 +287,38 @@ async def catalog_detail(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> CatalogProfileOut:
+    from app.services.catalog_gate import guest_seen_ids, rome_today
+    from app.services.entitlements import has_unlimited
+    from app.services.product_limits import get_product_limits
+    from app.services.registration import profile_is_registered
+
     profile = await get_catalog_profile(session, profile_id)
     if profile is None:
         raise HTTPException(status_code=404, detail="Profile not found")
-    # Make sure opposite-audience translation exists (same cache as channel captions).
+    own = await get_user_profile(session, auth.user.id)
+    plus = await has_unlimited(session, auth.user.id)
+    registered = profile_is_registered(own)
+    # Guests / short anketa may only open profiles from today's clear allotment.
+    if not (registered and plus):
+        seen = await guest_seen_ids(session, auth.user.id, rome_today())
+        if profile.id not in seen:
+            raise HTTPException(status_code=403, detail="create_profile")
+    else:
+        limits = await get_product_limits(session)
+        from app.services.daily_usage import get_or_create_usage
+
+        usage = await get_or_create_usage(session, auth.user.id)
+        if int(usage.catalog_views or 0) >= limits.plus_daily_views:
+            # Allow opening already-impressed profiles only.
+            from app.services.catalog_impressions import impression_map
+
+            impressions = await impression_map(session, auth.user.id)
+            if profile.id not in impressions:
+                raise HTTPException(status_code=403, detail="day_exhausted")
+
     await ensure_profile_translated(session, settings, profile)
     written = await written_profile_ids(session, sender_id=auth.user.id, profile_ids=[profile.id])
     liked = await liked_profile_ids(session, auth.user.id, [profile.id])
-    own = await get_user_profile(session, auth.user.id)
     matched = await matched_profile_ids(
         session,
         viewer_id=auth.user.id,
@@ -291,15 +357,41 @@ async def like_catalog_profile(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> dict:
+    from app.services.daily_usage import consume
+    from app.services.entitlements import has_unlimited
+    from app.services.product_limits import get_product_limits
     from app.services.registration import profile_is_registered
 
     own = await get_user_profile(session, auth.user.id)
     if not profile_is_registered(own):
-        raise HTTPException(status_code=403, detail="registration_required")
+        raise HTTPException(status_code=403, detail="create_profile")
+    if not await has_unlimited(session, auth.user.id):
+        raise HTTPException(status_code=403, detail="need_plus")
     profile = await get_catalog_profile(session, profile_id)
     if profile is None:
         raise HTTPException(status_code=404, detail="Profile not found")
+    limits = await get_product_limits(session)
+    # Only count newly created likes (toggle off is free).
+    from sqlalchemy import select as sa_select
+
+    from app.models import Like
+
+    existing = await session.execute(
+        sa_select(Like).where(Like.from_user_id == auth.user.id, Like.profile_id == profile.id)
+    )
+    already = existing.scalar_one_or_none() is not None
+    if not already:
+        ok, _ = await consume(
+            session,
+            auth.user.id,
+            used_field="likes",
+            limit=limits.plus_daily_likes,
+            amount=1,
+        )
+        if not ok:
+            raise HTTPException(status_code=403, detail="day_exhausted")
     try:
-        return await toggle_like(session, settings, actor=auth.user, profile=profile)
+        result = await toggle_like(session, settings, actor=auth.user, profile=profile)
+        return result
     except LikeServiceError as exc:
         raise HTTPException(status_code=400, detail=exc.code) from exc

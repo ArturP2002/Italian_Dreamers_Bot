@@ -197,6 +197,13 @@ class User(Base):
     credits_cut_notified_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    comment_reply_notify: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    # Last known Plus expiry (kept after subscription ends so UI can show "expired").
+    last_unlimited_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -700,7 +707,7 @@ class WeeklyReport(Base):
 
 
 class CatalogProfileView(Base):
-    """Tracks which catalog profiles a guest saw on a given Rome day (15/day gate)."""
+    """Tracks which catalog profiles a guest saw on a given Rome day (daily gate)."""
 
     __tablename__ = "catalog_profile_views"
     __table_args__ = (
@@ -714,6 +721,57 @@ class CatalogProfileView(Base):
     )
     view_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class AppSetting(Base):
+    """Key/value product settings editable from admin (limits, etc.)."""
+
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(String(255), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class UserDailyUsage(Base):
+    """Per-Rome-day counters: catalog views, likes, new chats."""
+
+    __tablename__ = "user_daily_usage"
+    __table_args__ = (UniqueConstraint("user_id", "usage_date", name="uq_user_daily_usage_day"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    usage_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    catalog_views: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    likes: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    new_chats: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class CatalogImpression(Base):
+    """Lifetime first/last time a viewer saw a catalog profile (for 14-day recycle)."""
+
+    __tablename__ = "catalog_impressions"
+    __table_args__ = (UniqueConstraint("user_id", "profile_id", name="uq_catalog_impressions_user_profile"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    profile_id: Mapped[int] = mapped_column(
+        ForeignKey("profiles.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    first_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 

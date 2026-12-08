@@ -13,6 +13,7 @@ from app.services.scheduler import scheduler_loop
 MEDIA_DIR = Path(__file__).resolve().parent.parent / "media"
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 (MEDIA_DIR / "profiles").mkdir(parents=True, exist_ok=True)
+(MEDIA_DIR / "comment-thumbs").mkdir(parents=True, exist_ok=True)
 (MEDIA_DIR / "splashes").mkdir(parents=True, exist_ok=True)
 
 

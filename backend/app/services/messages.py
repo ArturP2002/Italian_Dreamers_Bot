@@ -79,7 +79,7 @@ async def get_message_request(
         .options(
             selectinload(MessageRequest.profile).selectinload(Profile.user),
             selectinload(MessageRequest.profile).selectinload(Profile.photos),
-            selectinload(MessageRequest.sender),
+            selectinload(MessageRequest.sender).selectinload(User.profile).selectinload(Profile.photos),
             selectinload(MessageRequest.chat_messages),
         )
     )
@@ -100,11 +100,20 @@ async def _assert_can_send(
     sender: User,
     profile: Profile,
 ) -> None:
+    from app.services.entitlements import has_unlimited
+    from app.services.product_limits import get_product_limits
+    from app.services.profiles import get_user_profile
+    from app.services.registration import gifts_remaining, profile_has_mini_anketa
+
     if sender.is_blocked:
         raise MessageServiceError("blocked", "User is blocked")
     now = datetime.now(timezone.utc)
     if profile.user_id == sender.id:
         raise MessageServiceError("self", "Cannot write to your own profile")
+
+    own = await get_user_profile(session, sender.id)
+    if not profile_has_mini_anketa(own):
+        raise MessageServiceError("create_profile", "Create a profile to write")
 
     pending_pair = await session.execute(
         select(func.count())
@@ -118,36 +127,50 @@ async def _assert_can_send(
     if int(pending_pair.scalar_one()) > 0:
         raise MessageServiceError("duplicate", "Already have an active request to this profile")
 
-    hour_ago = now - timedelta(hours=1)
-    day_ago = now - timedelta(days=1)
-    hour_count = int(
-        (
-            await session.execute(
-                select(func.count())
-                .select_from(MessageRequest)
-                .where(
-                    MessageRequest.sender_user_id == sender.id,
-                    MessageRequest.created_at >= hour_ago,
+    unlimited = await has_unlimited(session, sender.id)
+    if not unlimited and gifts_remaining(sender) <= 0:
+        raise MessageServiceError("need_plus", "Dreamers Plus required to write")
+
+    # Plus: check new-chat daily cap (consumed after successful create).
+    if unlimited:
+        from app.services.daily_usage import get_or_create_usage
+
+        limits = await get_product_limits(session)
+        usage = await get_or_create_usage(session, sender.id)
+        if int(usage.new_chats or 0) >= limits.plus_daily_new_chats:
+            raise MessageServiceError("day_exhausted", "Daily new chat limit")
+    else:
+        # Soft anti-spam for gift users (legacy env caps).
+        hour_ago = now - timedelta(hours=1)
+        day_ago = now - timedelta(days=1)
+        hour_count = int(
+            (
+                await session.execute(
+                    select(func.count())
+                    .select_from(MessageRequest)
+                    .where(
+                        MessageRequest.sender_user_id == sender.id,
+                        MessageRequest.created_at >= hour_ago,
+                    )
                 )
-            )
-        ).scalar_one()
-    )
-    day_count = int(
-        (
-            await session.execute(
-                select(func.count())
-                .select_from(MessageRequest)
-                .where(
-                    MessageRequest.sender_user_id == sender.id,
-                    MessageRequest.created_at >= day_ago,
+            ).scalar_one()
+        )
+        day_count = int(
+            (
+                await session.execute(
+                    select(func.count())
+                    .select_from(MessageRequest)
+                    .where(
+                        MessageRequest.sender_user_id == sender.id,
+                        MessageRequest.created_at >= day_ago,
+                    )
                 )
-            )
-        ).scalar_one()
-    )
-    if hour_count >= settings.rate_contact_per_hour:
-        raise MessageServiceError("rate_hour", "Hourly letter limit")
-    if day_count >= settings.rate_contact_per_day:
-        raise MessageServiceError("rate_day", "Daily letter limit")
+            ).scalar_one()
+        )
+        if hour_count >= settings.rate_contact_per_hour:
+            raise MessageServiceError("rate_hour", "Hourly letter limit")
+        if day_count >= settings.rate_contact_per_day:
+            raise MessageServiceError("rate_day", "Daily letter limit")
 
 
 async def _charge_send(
@@ -310,6 +333,18 @@ async def create_message_request(
     session.add(mr)
     await session.flush()
     await _charge_send(session, sender=sender, mr=mr)
+    if await has_unlimited(session, sender.id):
+        from app.services.daily_usage import consume
+        from app.services.product_limits import get_product_limits
+
+        limits = await get_product_limits(session)
+        await consume(
+            session,
+            sender.id,
+            used_field="new_chats",
+            limit=limits.plus_daily_new_chats,
+            amount=1,
+        )
     await session.commit()
 
     mr = await get_message_request(session, mr.id)
@@ -350,7 +385,7 @@ async def list_inbox(session: AsyncSession, user: User) -> list[MessageRequest]:
         .options(
             selectinload(MessageRequest.profile).selectinload(Profile.user),
             selectinload(MessageRequest.profile).selectinload(Profile.photos),
-            selectinload(MessageRequest.sender),
+            selectinload(MessageRequest.sender).selectinload(User.profile).selectinload(Profile.photos),
         )
         .order_by(MessageRequest.created_at.desc())
         .limit(100)

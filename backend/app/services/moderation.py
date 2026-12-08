@@ -388,21 +388,24 @@ async def grant_credits(
     *,
     note: str | None = None,
 ) -> User:
-    if delta == 0:
-        return user
-    user.message_credits = max(0, user.message_credits + delta)
-    session.add(user)
-    session.add(
-        CreditLedgerEntry(
-            user_id=user.id,
-            entry_type=LedgerEntryType.ADMIN_GRANT.value,
-            delta=delta,
-            balance_after=user.message_credits,
-            note=note or "admin_grant",
+    """Plus-only: message credits are discontinued. Admin grants are no-ops (balance forced to 0)."""
+    _ = delta
+    _ = note
+    old = int(user.message_credits or 0)
+    if old != 0:
+        user.message_credits = 0
+        session.add(user)
+        session.add(
+            CreditLedgerEntry(
+                user_id=user.id,
+                entry_type=LedgerEntryType.ADMIN_GRANT.value,
+                delta=-old,
+                balance_after=0,
+                note="credits_discontinued",
+            )
         )
-    )
-    await session.commit()
-    await session.refresh(user)
+        await session.commit()
+        await session.refresh(user)
     return user
 
 

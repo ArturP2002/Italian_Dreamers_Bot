@@ -13,7 +13,9 @@ import {
   adminFetchComplaints,
   adminFetchCredits,
   adminFetchPayments,
+  adminFetchProductLimits,
   adminFetchProfile,
+  adminSaveProductLimits,
   adminFetchProfiles,
   adminFetchRejectPresets,
   adminFetchSlots,
@@ -36,6 +38,7 @@ import {
   type AdminComplaint,
   type AdminCreditEntry,
   type AdminPayment,
+  type ProductLimits,
   type AdminProfileDetail,
   type AdminProfileListItem,
   type AdminRejectPreset,
@@ -64,7 +67,8 @@ type Tab =
   | "verify"
   | "legacy"
   | "comments"
-  | "reports";
+  | "reports"
+  | "limits";
 
 type StatsPeriod = "today" | "week" | "month" | "lifetime";
 
@@ -110,6 +114,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "legacy", label: "Старые" },
   { id: "comments", label: "Комменты" },
   { id: "reports", label: "Отчёт" },
+  { id: "limits", label: "Лимиты" },
 ];
 
 /** Page size for admin profile lists (Новые / Очередь / Опубликованы) and the takedown journal. */
@@ -1665,8 +1670,70 @@ export function AdminScreen({ language }: Props) {
       {tab === "verify" || tab === "legacy" || tab === "comments" || tab === "reports" ? (
         <AdminWave3Panel tab={tab} />
       ) : null}
+
+      {tab === "limits" ? <AdminLimitsPanel /> : null}
         </>
       )}
     </section>
+  );
+}
+
+function AdminLimitsPanel() {
+  const [limits, setLimits] = useState<ProductLimits | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    void adminFetchProductLimits().then(setLimits);
+  }, []);
+
+  if (!limits) return <p className="home-meta">Загрузка…</p>;
+
+  const fields: { key: keyof ProductLimits; label: string }[] = [
+    { key: "guest_daily_views", label: "Без Plus: анкет в день" },
+    { key: "plus_daily_views", label: "Plus: анкет в день" },
+    { key: "plus_daily_likes", label: "Plus: сердечек в день" },
+    { key: "plus_daily_new_chats", label: "Plus: новых переписок в день" },
+    { key: "gift_conversations", label: "Подарочных переписок" },
+    { key: "catalog_recycle_days", label: "Повтор каталога (дней)" },
+  ];
+
+  return (
+    <div className="admin-limits">
+      <p className="home-meta">Цифры лимитов — меняются сразу после сохранения.</p>
+      {fields.map(({ key, label }) => (
+        <label key={key} className="admin-field">
+          {label}
+          <input
+            className="admin-input"
+            inputMode="numeric"
+            value={String(limits[key])}
+            onChange={(e) => {
+              const n = Number(e.target.value.replace(/\D/g, "") || 0);
+              setLimits({ ...limits, [key]: n });
+            }}
+          />
+        </label>
+      ))}
+      <button
+        type="button"
+        className="btn btn--plum"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          setMsg(null);
+          void adminSaveProductLimits(limits)
+            .then((next) => {
+              setLimits(next);
+              setMsg("Сохранено");
+            })
+            .catch(() => setMsg("Ошибка сохранения"))
+            .finally(() => setBusy(false));
+        }}
+      >
+        Сохранить
+      </button>
+      {msg ? <p className="home-meta">{msg}</p> : null}
+    </div>
   );
 }

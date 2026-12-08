@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import logging
 import sys
 from pathlib import Path
@@ -17,9 +18,21 @@ from aiogram.types import TelegramObject
 from app.auth.telegram import TelegramWebAppUser, upsert_user_from_telegram
 from app.config import get_settings
 from app.database import async_session_factory
+from app.services.comment_proxy import touch_bot_heartbeat
 from handlers import broadcast, comments, discussion, info, payments, start, username
 
 logger = logging.getLogger(__name__)
+
+
+async def _heartbeat_loop() -> None:
+    """Keep AppSetting bot_heartbeat_at fresh so the API can lock comments if the bot dies."""
+    while True:
+        try:
+            async with async_session_factory() as session:
+                await touch_bot_heartbeat(session)
+        except Exception:
+            logger.exception("bot heartbeat failed")
+        await asyncio.sleep(60)
 
 
 class SyncTelegramUserMiddleware(BaseMiddleware):
@@ -79,7 +92,13 @@ async def main() -> None:
     except Exception:
         logging.exception("Failed to set bot commands")
 
-    await dispatcher.start_polling(bot)
+    heartbeat_task = asyncio.create_task(_heartbeat_loop(), name="bot-heartbeat")
+    try:
+        await dispatcher.start_polling(bot)
+    finally:
+        heartbeat_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await heartbeat_task
 
 
 if __name__ == "__main__":

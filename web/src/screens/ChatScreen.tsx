@@ -108,17 +108,29 @@ export function ChatScreen({ language, me }: Props) {
         <Link to="/inbox" className="work-back work-back--sticky">
           ← {t(language, "chatBack")}
         </Link>
-        <div className="chat-header__who">
-          <div className="chat-header__photo">
-            {photo ? <img src={mediaUrl(photo)} alt="" /> : <span>{(name || "?").slice(0, 1)}</span>}
+        {thread?.counterpart_profile_id ? (
+          <Link to={`/catalog/${thread.counterpart_profile_id}`} className="chat-header__who">
+            <div className="chat-header__photo">
+              {photo ? <img src={mediaUrl(photo)} alt="" /> : <span>{(name || "?").slice(0, 1)}</span>}
+            </div>
+            <div>
+              <h1 className="chat-header__title">{title || t(language, "chatTitle")}</h1>
+              {thread.counterpart_city ? <p className="chat-header__city">{thread.counterpart_city}</p> : null}
+            </div>
+          </Link>
+        ) : (
+          <div className="chat-header__who">
+            <div className="chat-header__photo">
+              {photo ? <img src={mediaUrl(photo)} alt="" /> : <span>{(name || "?").slice(0, 1)}</span>}
+            </div>
+            <div>
+              <h1 className="chat-header__title">{title || t(language, "chatTitle")}</h1>
+              {thread?.counterpart_city ? (
+                <p className="chat-header__city">{thread.counterpart_city}</p>
+              ) : null}
+            </div>
           </div>
-          <div>
-            <h1 className="chat-header__title">{title || t(language, "chatTitle")}</h1>
-            {thread?.counterpart_city ? (
-              <p className="chat-header__city">{thread.counterpart_city}</p>
-            ) : null}
-          </div>
-        </div>
+        )}
       </header>
 
       {thread ? (

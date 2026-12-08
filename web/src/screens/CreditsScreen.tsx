@@ -18,7 +18,7 @@ type Props = {
   onCreditsChange?: () => void;
 };
 
-type PayMethod = "rub" | "stars";
+type View = "main" | "manage";
 
 function formatDate(iso: string | null | undefined, language: Language): string {
   if (!iso) return "—";
@@ -33,15 +33,13 @@ function formatDate(iso: string | null | undefined, language: Language): string 
 }
 
 export function CreditsScreen({ language, me: meProp = null, onCreditsChange }: Props) {
-  const starsOnly = language === "it";
-  // Seed from App so Plus users don't flash the price buttons before /me returns.
   const [me, setMe] = useState<MeUser | null>(meProp);
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [method, setMethod] = useState<PayMethod>(starsOnly ? "stars" : "rub");
+  const [view, setView] = useState<View>("main");
+  const [cancelOpen, setCancelOpen] = useState(false);
 
   const reload = async () => {
     const user = await fetchMe();
@@ -57,13 +55,16 @@ export function CreditsScreen({ language, me: meProp = null, onCreditsChange }: 
     void fetchConfig().then(setConfig);
   }, []);
 
-  const plusStars = config?.prices.unlimited_sub_stars;
-  const plusRub = config?.prices.unlimited_sub_rub;
+  const eur = config?.prices.unlimited_sub_eur ?? 15;
   const ready = me != null;
   const hasPlus = Boolean(me?.has_unlimited);
   const canceled = Boolean(me?.subscription_canceled);
   const plusUntil = formatDate(me?.unlimited_until, language);
-  const locked = me?.unread_locked_count ?? 0;
+  const lockedLetters = me?.unread_locked_count ?? 0;
+  const lockedLikes = me?.likes_locked_count ?? 0;
+  const gifts = me?.gift_credits_left ?? 0;
+  const grace = me?.catalog_grace_days_left;
+  const female = me?.gender === "female";
 
   const state: "loading" | "active" | "expired" | "none" = !ready
     ? "loading"
@@ -78,14 +79,10 @@ export function CreditsScreen({ language, me: meProp = null, onCreditsChange }: 
     setError(null);
     setInfo(null);
     try {
-      if (method === "rub") {
-        setInfo(t(language, "balanceRubSoon"));
-        return;
-      }
+      // Payment rail: Stars under the hood until card/EUR scheme is ready — CTA shows 15 € only.
       const res = await buyUnlimited();
       if (res.already) {
-        setInfo(tf(language, "unlimitedActive", { date: plusUntil }));
-        setSheetOpen(false);
+        setInfo(tf(language, "subActiveDot", { date: plusUntil }));
         onCreditsChange?.();
         await reload();
         return;
@@ -97,14 +94,12 @@ export function CreditsScreen({ language, me: meProp = null, onCreditsChange }: 
       const status = await openStarsInvoice(res.invoice_url);
       if (status === "paid") {
         setInfo(t(language, "paymentPaid"));
-        setSheetOpen(false);
         onCreditsChange?.();
         await reload();
       } else if (status === "cancelled") {
         setInfo(t(language, "paymentCancelled"));
       } else if (status === "pending") {
         setInfo(t(language, "invoiceSent"));
-        setSheetOpen(false);
       } else {
         setError(t(language, "errorGeneric"));
       }
@@ -120,6 +115,8 @@ export function CreditsScreen({ language, me: meProp = null, onCreditsChange }: 
     setError(null);
     try {
       await cancelUnlimited();
+      setCancelOpen(false);
+      setView("main");
       setInfo(t(language, "subCancelOk"));
       onCreditsChange?.();
       await reload();
@@ -129,6 +126,83 @@ export function CreditsScreen({ language, me: meProp = null, onCreditsChange }: 
       setBusy(false);
     }
   };
+
+  const benefits = (
+    <ul className="balance-rules">
+      <li>
+        <strong>{t(language, "subRuleChatsTitle")}</strong> — {t(language, "subRuleChatsBody")}
+      </li>
+      <li>
+        <strong>{t(language, "subRuleHeartsTitle")}</strong> — {t(language, "subRuleHeartsBody")}
+      </li>
+      <li>
+        <strong>{t(language, "subRuleCatalogTitle")}</strong> — {t(language, "subRuleCatalogBody")}
+      </li>
+      <li>
+        <strong>{t(language, "subRuleRenewTitle")}</strong> — {t(language, "subRuleRenewBody")}
+      </li>
+    </ul>
+  );
+
+  if (view === "manage" && hasPlus) {
+    return (
+      <section className="screen screen--milky balance-screen">
+        <button type="button" className="work-back work-back--sticky" onClick={() => setView("main")}>
+          ← {t(language, "back")}
+        </button>
+        <h1 className="work-title">{t(language, "subManageTitle")}</h1>
+        <p className="work-body">{tf(language, "subActiveDot", { date: plusUntil })}</p>
+        <dl className="sub-manage-list">
+          <div>
+            <dt>{t(language, "subManageTariff")}</dt>
+            <dd>{tf(language, "subManageTariffValue", { eur })}</dd>
+          </div>
+          <div>
+            <dt>{t(language, "subManageNext")}</dt>
+            <dd>{canceled ? "—" : plusUntil}</dd>
+          </div>
+          <div>
+            <dt>{t(language, "subManagePay")}</dt>
+            <dd>
+              Telegram Stars
+              <span className="sub-manage-muted"> · {t(language, "subManagePayChange")}</span>
+            </dd>
+          </div>
+          <div>
+            <dt>{t(language, "subManageHistory")}</dt>
+            <dd>—</dd>
+          </div>
+        </dl>
+        <p className="home-meta">{tf(language, "subManageNote", { date: plusUntil })}</p>
+        {!canceled ? (
+          <button type="button" className="sub-manage-cancel" onClick={() => setCancelOpen(true)}>
+            {t(language, "subCancel")}
+          </button>
+        ) : null}
+        {error ? <p className="form-error">{error}</p> : null}
+
+        {cancelOpen ? (
+          <div className="balance-sheet" role="dialog" aria-modal="true" onClick={() => setCancelOpen(false)}>
+            <div className="balance-sheet__panel" onClick={(e) => e.stopPropagation()}>
+              <h2 className="balance-sheet__title">{t(language, "subCancelConfirmTitle")}</h2>
+              <p className="work-body">{tf(language, "subCancelConfirmBody", { date: plusUntil })}</p>
+              <button
+                type="button"
+                className="btn btn--block btn--champagne"
+                disabled={busy}
+                onClick={() => setCancelOpen(false)}
+              >
+                {t(language, "subCancelKeep")}
+              </button>
+              <button type="button" className="sub-manage-cancel" disabled={busy} onClick={() => void onCancel()}>
+                {t(language, "subCancel")}
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </section>
+    );
+  }
 
   return (
     <section className="screen screen--milky balance-screen">
@@ -143,25 +217,21 @@ export function CreditsScreen({ language, me: meProp = null, onCreditsChange }: 
           <p className="balance-hero__eyebrow">{t(language, "subEyebrow")}</p>
           {state === "loading" ? (
             <>
-              <h1 className="balance-hero__title">
-                Dreamers <span aria-hidden>✨</span> Plus
-              </h1>
+              <h1 className="balance-hero__title">Dreamers Plus</h1>
               <p className="balance-hero__sub">…</p>
             </>
           ) : state === "active" ? (
             <>
-              <h1 className="balance-hero__title">
-                Dreamers <span aria-hidden>✨</span> Plus
-              </h1>
+              <h1 className="balance-hero__title">Dreamers Plus</h1>
               <p className="balance-hero__sub">
                 {canceled
                   ? tf(language, "subActiveCanceled", { date: plusUntil })
-                  : tf(language, "balancePlusUntil", { date: plusUntil })}
+                  : tf(language, "subActiveDot", { date: plusUntil })}
               </p>
             </>
           ) : state === "expired" ? (
             <>
-              <h1 className="balance-hero__title">{t(language, "subExpiredTitle")}</h1>
+              <h1 className="balance-hero__title">{tf(language, "subExpiredTitle", { date: plusUntil })}</h1>
               <p className="balance-hero__sub">{t(language, "subExpiredHint")}</p>
             </>
           ) : (
@@ -173,151 +243,57 @@ export function CreditsScreen({ language, me: meProp = null, onCreditsChange }: 
         </div>
       </article>
 
-      {ready && locked > 0 && !hasPlus ? (
-        <p className="home-meta">{tf(language, "subLockedIncoming", { n: locked })}</p>
-      ) : null}
-
-      <ul className="balance-rules">
-        <li>
-          <strong>{t(language, "subRule1Title")}</strong> {t(language, "subRule1Body")}
-        </li>
-        <li>
-          <strong>{t(language, "subRule2Title")}</strong> {t(language, "subRule2Body")}
-        </li>
-        <li>
-          <strong>{t(language, "subRule3Title")}</strong> {t(language, "subRule3Body")}
-        </li>
-      </ul>
-
-      <article
-        className={`balance-pack balance-pack--plus${hasPlus && !canceled ? " balance-pack--connected" : ""}`}
-      >
-        <span className="balance-pack__badge">{t(language, "balancePlusBadge")}</span>
-        <p className="balance-pack__qty balance-pack__qty--plus">
-          <strong>
-            Dreamers<span aria-hidden>✨</span>
-          </strong>
-          <span>{t(language, "balancePlusLabel")}</span>
-        </p>
-        {!ready ? (
-          <p className="balance-pack__connected">…</p>
-        ) : hasPlus && !canceled ? (
-          <p className="balance-pack__connected">
-            {tf(language, "balancePlusConnected", { date: plusUntil })}
+      {state === "expired" ? (
+        <article className="sub-wait-card">
+          <h2>{t(language, "subExpiredWaitTitle")}</h2>
+          <p>
+            {tf(language, "subExpiredWaitBody", {
+              letters: lockedLetters,
+              likes: lockedLikes,
+            })}
           </p>
-        ) : (
-          <div className="balance-pack__btns">
-            {starsOnly ? (
-              <button
-                type="button"
-                className="balance-price"
-                disabled={busy || plusStars == null}
-                onClick={() => {
-                  setMethod("stars");
-                  setSheetOpen(true);
-                }}
-              >
-                {plusStars != null ? `${plusStars} ★` : "…"}
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="balance-price"
-                  disabled={busy || plusRub == null}
-                  onClick={() => {
-                    setMethod("rub");
-                    setSheetOpen(true);
-                  }}
-                >
-                  <span aria-hidden>🇷🇺</span> {plusRub != null ? `${plusRub} ₽` : "…"}
-                </button>
-                <button
-                  type="button"
-                  className="balance-price"
-                  disabled={busy || plusStars == null}
-                  onClick={() => {
-                    setMethod("stars");
-                    setSheetOpen(true);
-                  }}
-                >
-                  <span aria-hidden>★</span> {plusStars != null ? `${plusStars} ★` : "…"}
-                </button>
-              </>
-            )}
+          <div className="sub-wait-card__blur" aria-hidden>
+            <span />
+            <span />
+            <span />
           </div>
-        )}
-      </article>
+          <button type="button" className="btn btn--block btn--champagne" disabled={busy} onClick={() => void onBuy()}>
+            {tf(language, "subReturnCta", { eur })}
+          </button>
+          {grace != null ? (
+            <p className="home-meta">{tf(language, "subExpiredGrace", { n: grace })}</p>
+          ) : null}
+        </article>
+      ) : (
+        <>
+          {state !== "loading" ? benefits : null}
 
-      <p className="balance-footnote">
-        <strong>Dreamers Plus</strong> — {t(language, "balancePlusFootnote")}
-      </p>
+          {state === "none" ? (
+            <button type="button" className="btn btn--block btn--champagne" disabled={busy} onClick={() => void onBuy()}>
+              {tf(language, "subConnectCta", { eur })}
+            </button>
+          ) : null}
 
-      {hasPlus && !canceled ? (
-        <button
-          type="button"
-          className="btn btn--block btn--ghost"
-          disabled={busy}
-          onClick={() => void onCancel()}
-        >
-          {t(language, "subCancel")}
-        </button>
-      ) : null}
+          {state === "none" && gifts > 0 ? (
+            <p className="balance-footnote">
+              {tf(language, female ? "subGiftFootF" : "subGiftFootM", { n: gifts })}
+            </p>
+          ) : null}
+
+          {state === "active" ? (
+            <button
+              type="button"
+              className="btn btn--block sub-connected-btn"
+              onClick={() => setView("manage")}
+            >
+              {language === "it" && !canceled ? t(language, "subManage") : t(language, "subConnected")}
+            </button>
+          ) : null}
+        </>
+      )}
 
       {info ? <p className="home-meta">{info}</p> : null}
       {error ? <p className="form-error">{error}</p> : null}
-
-      {sheetOpen ? (
-        <div className="balance-sheet" role="dialog" aria-modal="true" onClick={() => setSheetOpen(false)}>
-          <div className="balance-sheet__panel" onClick={(e) => e.stopPropagation()}>
-            <p className="balance-sheet__eyebrow">{t(language, "balancePayEyebrow")}</p>
-            <h2 className="balance-sheet__title">{t(language, "balancePlusTitle")}</h2>
-
-            {!starsOnly ? (
-              <button
-                type="button"
-                className={`balance-sheet__option${method === "rub" ? " is-active" : ""}`}
-                onClick={() => setMethod("rub")}
-              >
-                <span>
-                  <strong>
-                    <span aria-hidden>🇷🇺 </span>
-                    {plusRub != null ? `${plusRub} ₽` : "…"}
-                  </strong>
-                  <span className="balance-sheet__hint">{t(language, "balanceMethodRubHint")}</span>
-                </span>
-                <span className="balance-sheet__radio" aria-hidden />
-              </button>
-            ) : null}
-
-            <button
-              type="button"
-              className={`balance-sheet__option${method === "stars" ? " is-active" : ""}`}
-              onClick={() => setMethod("stars")}
-            >
-              <span>
-                <strong>{plusStars != null ? `${plusStars} ★` : "…"}</strong>
-                <span className="balance-sheet__hint">{t(language, "balanceMethodStarsHint")}</span>
-              </span>
-              <span className="balance-sheet__radio" aria-hidden />
-            </button>
-
-            {info ? <p className="home-meta">{info}</p> : null}
-            {error ? <p className="form-error">{error}</p> : null}
-
-            <button
-              type="button"
-              className="btn btn--block btn--dark"
-              disabled={busy || (method === "stars" ? plusStars == null : plusRub == null)}
-              onClick={() => void onBuy()}
-            >
-              {method === "stars"
-                ? tf(language, "balancePayStars", { n: plusStars ?? "…" })
-                : tf(language, "balancePayRub", { n: plusRub ?? "…" })}
-            </button>
-          </div>
-        </div>
-      ) : null}
     </section>
   );
 }

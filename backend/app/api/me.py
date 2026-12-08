@@ -61,6 +61,8 @@ class MeResponse(BaseModel):
     anketa_percent: int = 0
     subscription_canceled: bool = False
     unread_locked_count: int = 0
+    likes_locked_count: int = 0
+    catalog_grace_days_left: int | None = None
 
 
 class LanguageUpdate(BaseModel):
@@ -103,10 +105,29 @@ async def _build_me(auth: AuthContext, session: AsyncSession) -> MeResponse:
     # get_user_profile eager-loads photos; lazy access in async → MissingGreenlet → /api/me 500.
     profile = await get_user_profile(session, auth.user.id)
     sub = await active_subscription(session, auth.user.id)
+    if sub is not None:
+        auth.user.last_unlimited_until = sub.expires_at
+        session.add(auth.user)
+    elif auth.user.last_unlimited_until is None:
+        # Backfill from any past subscription so CreditsScreen can show «expired».
+        from app.models import Subscription
+
+        past = await session.execute(
+            select(Subscription)
+            .where(Subscription.user_id == auth.user.id)
+            .order_by(Subscription.expires_at.desc())
+            .limit(1)
+        )
+        past_sub = past.scalar_one_or_none()
+        if past_sub is not None:
+            auth.user.last_unlimited_until = past_sub.expires_at
+            session.add(auth.user)
     travel = await session.execute(
         select(TravelInterest.id).where(TravelInterest.user_id == auth.user.id)
     )
     unread_locked = 0
+    likes_locked = 0
+    grace_left: int | None = None
     if profile is not None and sub is None:
         # Incoming pending/replied letters the user can't open without Plus.
         locked = await session.execute(
@@ -123,6 +144,26 @@ async def _build_me(auth: AuthContext, session: AsyncSession) -> MeResponse:
             )
         )
         unread_locked = int(locked.scalar_one())
+        from app.models import Like
+
+        likes_q = await session.execute(
+            select(func.count()).select_from(Like).where(Like.profile_id == profile.id)
+        )
+        likes_locked = int(likes_q.scalar_one())
+        last = auth.user.last_unlimited_until
+        if last is not None:
+            from datetime import timedelta
+
+            from app.services.catalog import CATALOG_PLUS_GRACE_DAYS
+
+            end = last + timedelta(days=CATALOG_PLUS_GRACE_DAYS)
+            if last.tzinfo is None:
+                from datetime import timezone as tz
+
+                last = last.replace(tzinfo=tz.utc)
+                end = last + timedelta(days=CATALOG_PLUS_GRACE_DAYS)
+            days = int((end - now).total_seconds() // 86400)
+            grace_left = max(0, days) if end > now else 0
     return MeResponse(
         id=auth.user.id,
         telegram_id=auth.user.telegram_id,
@@ -141,7 +182,11 @@ async def _build_me(auth: AuthContext, session: AsyncSession) -> MeResponse:
         has_username=bool((auth.user.telegram_username or "").strip()),
         bot_write_access=bool(auth.user.bot_write_access),
         has_unlimited=sub is not None,
-        unlimited_until=sub.expires_at if sub else None,
+        unlimited_until=(
+            sub.expires_at
+            if sub is not None
+            else auth.user.last_unlimited_until
+        ),
         verification_status=profile.verification_status if profile else None,
         is_top=is_top_now(profile) if profile else False,
         top_until=profile.top_until if profile else None,
@@ -152,6 +197,8 @@ async def _build_me(auth: AuthContext, session: AsyncSession) -> MeResponse:
         anketa_percent=profile_completion_percent(profile),
         subscription_canceled=bool(sub and sub.canceled_at is not None),
         unread_locked_count=unread_locked,
+        likes_locked_count=likes_locked,
+        catalog_grace_days_left=grace_left,
     )
 
 

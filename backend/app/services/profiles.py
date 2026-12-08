@@ -108,7 +108,11 @@ async def seed_mini_anketa_from_letter(
                 position=0,
             )
         )
+        await session.flush()
     session.add(profile)
+    from app.services.registration import grant_starter_gifts
+
+    await grant_starter_gifts(session, user)
     return profile
 
 

@@ -1,4 +1,4 @@
-"""Guest catalog: 15 unseen profiles per Rome day, then blur paywall."""
+"""Guest / non-Plus catalog: N unseen profiles per Rome day, then blur paywall."""
 
 from __future__ import annotations
 
@@ -9,16 +9,14 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models import CatalogProfileView, Profile, ProfileStatus, User, WaitingTeaserPhoto
+from app.models import CatalogProfileView, Profile, User, WaitingTeaserPhoto
 from app.services.catalog import CATALOG_STATUSES, _base_filters, card_photos
-from app.services.registration import profile_is_registered
+from app.services.daily_usage import consume, get_or_create_usage, rome_today
+from app.services.product_limits import get_product_limits
 
 ROME = ZoneInfo("Europe/Rome")
-GUEST_DAILY_LIMIT = 15
-
-
-def rome_today() -> date:
-    return datetime.now(timezone.utc).astimezone(ROME).date()
+# Legacy constant kept for imports; prefer product_limits.guest_daily_views.
+GUEST_DAILY_LIMIT = 20
 
 
 def floor_profile_count(n: int) -> int:
@@ -37,7 +35,7 @@ async def live_catalog_count(session: AsyncSession) -> int:
 
 async def new_today_count(session: AsyncSession) -> int:
     """Profiles that entered the catalog since Rome midnight (with active Plus)."""
-    from datetime import datetime, time, timezone
+    from datetime import time
 
     from app.services.catalog import _active_plus_user_ids_subq
 
@@ -73,7 +71,7 @@ async def record_guest_views(session: AsyncSession, user_id: int, profile_ids: l
             continue
         session.add(CatalogProfileView(user_id=user_id, profile_id=pid, view_date=day))
         existing.add(pid)
-    await session.commit()
+    await session.flush()
 
 
 async def list_guest_catalog(
@@ -82,11 +80,13 @@ async def list_guest_catalog(
     viewer: User,
     gender: str | None,
     limit: int = 30,
-) -> tuple[list[Profile], int, int]:
-    """Returns (profiles for page, clear_count_today, free_remaining)."""
+) -> tuple[list[Profile], int, int, int]:
+    """Returns (profiles for page, clear_count_today, free_remaining, daily_limit)."""
+    limits = await get_product_limits(session)
+    daily_limit = limits.guest_daily_views
     day = rome_today()
     seen = await guest_seen_ids(session, viewer.id, day)
-    clear_left = max(0, GUEST_DAILY_LIMIT - len(seen))
+    clear_left = max(0, daily_limit - len(seen))
 
     filters = _base_filters(viewer=viewer, gender=gender, age_min=None, age_max=None, verified=False)
     stmt = (
@@ -94,25 +94,48 @@ async def list_guest_catalog(
         .where(*filters)
         .options(selectinload(Profile.photos), selectinload(Profile.user))
         .order_by(Profile.paid_at.desc().nullslast(), Profile.id.desc())
-        .limit(max(limit, GUEST_DAILY_LIMIT + 12))
+        .limit(max(limit, daily_limit + 12))
     )
     rows = list((await session.execute(stmt)).scalars().unique().all())
 
     unseen = [p for p in rows if p.id not in seen]
     already = [p for p in rows if p.id in seen]
-    # Fresh first, then previously seen today, then extras for blur filler.
     ordered = unseen + already
     page = ordered[:limit]
     to_record = [p.id for p in page if p.id not in seen][:clear_left]
     if to_record:
         await record_guest_views(session, viewer.id, to_record, day)
+        usage = await get_or_create_usage(session, viewer.id, day)
+        usage.catalog_views = len(seen) + len(to_record)
+        session.add(usage)
         seen |= set(to_record)
-    return page, len(seen), max(0, GUEST_DAILY_LIMIT - len(seen))
+        await session.commit()
+    free_remaining = max(0, daily_limit - len(seen))
+    return page, len(seen), free_remaining, daily_limit
+
+
+async def consume_plus_catalog_views(
+    session: AsyncSession,
+    user_id: int,
+    *,
+    new_view_count: int,
+    daily_limit: int,
+) -> tuple[bool, int]:
+    """Consume Plus daily catalog views. Returns (ok, remaining)."""
+    if new_view_count <= 0:
+        usage = await get_or_create_usage(session, user_id)
+        return True, max(0, daily_limit - int(usage.catalog_views or 0))
+    return await consume(
+        session,
+        user_id,
+        used_field="catalog_views",
+        limit=daily_limit,
+        amount=new_view_count,
+    )
 
 
 async def waiting_teaser_urls(session: AsyncSession, audience_gender: str | None) -> list[str]:
     gender = audience_gender if audience_gender in {"male", "female"} else "female"
-    # Audience male → show women teasers (opposite).
     show = "female" if gender == "male" else "male"
     result = await session.execute(
         select(WaitingTeaserPhoto)
@@ -129,7 +152,6 @@ async def waiting_teaser_urls(session: AsyncSession, audience_gender: str | None
             urls.append(fid)
     if urls:
         return urls
-    # Fallback: latest catalog photos of opposite gender.
     stmt = (
         select(Profile)
         .where(Profile.status.in_(list(CATALOG_STATUSES)), Profile.gender == show)

@@ -76,6 +76,7 @@ class MessageRequestOut(BaseModel):
     profile_photo_url: str | None
     profile_city: str | None
     profile_about: str | None
+    counterpart_profile_id: int | None = None
     counterpart_username: str | None
     counterpart_telegram_link: str | None
     profile_deleted: bool = False
@@ -133,6 +134,7 @@ class ChatOut(BaseModel):
     counterpart_age: int | None = None
     counterpart_city: str | None = None
     counterpart_photo_url: str | None = None
+    counterpart_profile_id: int | None = None
     counterpart_telegram_link: str | None
     profile_deleted: bool = False
     can_send: bool
@@ -162,6 +164,7 @@ class ReferralOut(BaseModel):
     link: str
     referred_by_user_id: int | None
     invited_count: int = 0
+    plus_invited_count: int = 0
     bonus_credits: int = 0
     bonus_top_days: int = 3
     top_days_earned: int = 0
@@ -325,6 +328,12 @@ def _serialize_request(mr: MessageRequest, viewer: User, *, has_unlimited: bool 
             MessageRequestStatus.EXPIRED.value,
         }
     )
+    counterpart_profile_id = None
+    if is_incoming:
+        sender_prof = mr.sender.profile if mr.sender else None
+        counterpart_profile_id = sender_prof.id if sender_prof else None
+    else:
+        counterpart_profile_id = mr.profile_id
     return MessageRequestOut(
         id=mr.id,
         status=status_val,
@@ -342,6 +351,7 @@ def _serialize_request(mr: MessageRequest, viewer: User, *, has_unlimited: bool 
         profile_photo_url=profile_photo,
         profile_city=profile.city if profile else None,
         profile_about=profile.about if profile else None,
+        counterpart_profile_id=counterpart_profile_id,
         counterpart_username=counterpart_username,
         counterpart_telegram_link=_tg_link(counterpart_username) if can_chat else None,
         profile_deleted=mr.profile_deleted_at is not None,
@@ -695,6 +705,17 @@ async def get_chat(
             or (mr.profile.user.telegram_username if mr.profile and mr.profile.user else None)
         )
     peer_link = _tg_link(uname) if peer_shared else None
+    counterpart_profile_id = None
+    if is_incoming:
+        if mr.sender and mr.sender.profile:
+            counterpart_profile_id = mr.sender.profile.id
+        else:
+            from app.services.profiles import get_user_profile
+
+            sp = await get_user_profile(session, mr.sender_user_id)
+            counterpart_profile_id = sp.id if sp else None
+    else:
+        counterpart_profile_id = mr.profile_id
     return ChatOut(
         request_id=mr.id,
         status=mr.status,
@@ -713,6 +734,7 @@ async def get_chat(
         counterpart_age=age,
         counterpart_city=city,
         counterpart_photo_url=photo,
+        counterpart_profile_id=counterpart_profile_id,
         counterpart_telegram_link=peer_link,
         profile_deleted=mr.profile is None,
         can_send=mr.profile is not None,
@@ -774,6 +796,7 @@ async def _referral_out(session: AsyncSession, settings: Settings, user: User) -
         link=await referral_link(settings, code),
         referred_by_user_id=user.referred_by_user_id,
         invited_count=invited,
+        plus_invited_count=plus_invited,
         bonus_credits=0,
         bonus_top_days=top_days,
         top_days_earned=referral_top_days_for_invites(settings, plus_invited),

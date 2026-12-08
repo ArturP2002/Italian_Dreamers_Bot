@@ -162,14 +162,25 @@ export function MessageCardScreen({ language, onCreditsChange }: Props) {
       </Link>
 
       <article className="letter-card">
-        <div className="letter-card__hero">
-          {photo ? <img src={mediaUrl(photo)} alt="" /> : <div className="letter-card__placeholder" />}
-          <div className="letter-card__hero-veil" />
-          <div className="letter-card__hero-meta">
-            <h1>{title}</h1>
-            {!isIncoming && item.profile_city ? <p>{item.profile_city}</p> : null}
+        {item.counterpart_profile_id ? (
+          <Link to={`/catalog/${item.counterpart_profile_id}`} className="letter-card__hero">
+            {photo ? <img src={mediaUrl(photo)} alt="" /> : <div className="letter-card__placeholder" />}
+            <div className="letter-card__hero-veil" />
+            <div className="letter-card__hero-meta">
+              <h1>{title}</h1>
+              {!isIncoming && item.profile_city ? <p>{item.profile_city}</p> : null}
+            </div>
+          </Link>
+        ) : (
+          <div className="letter-card__hero">
+            {photo ? <img src={mediaUrl(photo)} alt="" /> : <div className="letter-card__placeholder" />}
+            <div className="letter-card__hero-veil" />
+            <div className="letter-card__hero-meta">
+              <h1>{title}</h1>
+              {!isIncoming && item.profile_city ? <p>{item.profile_city}</p> : null}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="letter-card__toggle">
           <button

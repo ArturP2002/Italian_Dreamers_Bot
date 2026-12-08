@@ -29,6 +29,8 @@ export type MeUser = {
   anketa_percent?: number;
   subscription_canceled?: boolean;
   unread_locked_count?: number;
+  likes_locked_count?: number;
+  catalog_grace_days_left?: number | null;
 };
 
 export type ProfilePhoto = {
@@ -202,13 +204,24 @@ export type CatalogPage = {
   free_remaining?: number | null;
   total_count?: number | null;
   gate_reached?: boolean;
+  day_exhausted?: boolean;
+  channel_url?: string | null;
 };
 
 export type CatalogStats = {
-  total_count: number;
+  total_count: number | null;
   new_today_count?: number;
   is_registered: boolean;
   teaser_photo_urls: string[];
+};
+
+export type ProductLimits = {
+  guest_daily_views: number;
+  plus_daily_views: number;
+  plus_daily_likes: number;
+  plus_daily_new_chats: number;
+  gift_conversations: number;
+  catalog_recycle_days: number;
 };
 
 export type CatalogProfile = CatalogCard & {
@@ -325,6 +338,7 @@ export type PublicConfig = {
     ad_slot_stars: number;
     unlimited_sub_stars?: number;
     unlimited_sub_rub?: number;
+    unlimited_sub_eur?: number;
     catalog_top_stars?: number;
     catalog_top_rub?: number;
   };
@@ -354,6 +368,7 @@ export type MessageRequestItem = {
   profile_photo_url: string | null;
   profile_city: string | null;
   profile_about: string | null;
+  counterpart_profile_id?: number | null;
   counterpart_username: string | null;
   counterpart_telegram_link: string | null;
   profile_deleted: boolean;
@@ -419,6 +434,7 @@ export type ChatThread = {
   counterpart_age?: number | null;
   counterpart_city?: string | null;
   counterpart_photo_url?: string | null;
+  counterpart_profile_id?: number | null;
   counterpart_telegram_link: string | null;
   profile_deleted: boolean;
   can_send: boolean;
@@ -435,6 +451,7 @@ export type ReferralInfo = {
   link: string;
   referred_by_user_id: number | null;
   invited_count: number;
+  plus_invited_count?: number;
   bonus_credits: number;
   bonus_top_days?: number;
   top_days_earned?: number;
@@ -912,6 +929,18 @@ export async function adminGrantCredits(id: number, delta: number, note?: string
 
 export async function adminFetchPayments(): Promise<AdminPayment[]> {
   return (await apiFetch<AdminPayment[]>("/api/admin/payments")) ?? [];
+}
+
+export async function adminFetchProductLimits(): Promise<ProductLimits | null> {
+  return apiFetch<ProductLimits>("/api/admin/product-limits");
+}
+
+export async function adminSaveProductLimits(body: Partial<ProductLimits>): Promise<ProductLimits> {
+  return apiFetchJsonOrThrow("/api/admin/product-limits", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 }
 
 export async function fetchInbox(): Promise<InboxResponse | null> {

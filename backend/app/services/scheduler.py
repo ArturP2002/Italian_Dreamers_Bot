@@ -143,6 +143,25 @@ async def scheduler_loop(stop_event: asyncio.Event, interval_seconds: float = 60
         except Exception:
             logger.exception("Scheduler tick failed (newcomers)")
         try:
+            from app.services.comment_proxy import discussion_should_lock, set_discussion_locked
+            from app.services.product_limits import get_setting, set_setting
+
+            async with async_session_factory() as session:
+                should_lock = await discussion_should_lock(session)
+                was = await get_setting(session, "discussion_locked", "0")
+                if should_lock and was != "1":
+                    await set_discussion_locked(settings, locked=True)
+                    await set_setting(session, "discussion_locked", "1")
+                    await session.commit()
+                    logger.warning("Discussion locked: bot heartbeat stale")
+                elif not should_lock and was == "1":
+                    await set_discussion_locked(settings, locked=False)
+                    await set_setting(session, "discussion_locked", "0")
+                    await session.commit()
+                    logger.info("Discussion unlocked: bot heartbeat ok")
+        except Exception:
+            logger.exception("Scheduler tick failed (discussion lock)")
+        try:
             await asyncio.wait_for(stop_event.wait(), timeout=interval_seconds)
         except asyncio.TimeoutError:
             continue

@@ -94,9 +94,9 @@ export function WaitingSentScreen({ language, me, onMeRefresh }: Props) {
         ) : null}
         <div className="waiting-card__body">
           <h2 className="waiting-card__title">{t(language, "waitingTitle")}</h2>
-          {stats ? (
+          {stats?.new_today_count != null && stats.new_today_count > 0 ? (
             <p className="waiting-card__count">
-              {tf(language, "waitingCount", { count: formatCount(stats.total_count, language) })}
+              {tf(language, "waitingCount", { count: formatCount(stats.new_today_count, language) })}
             </p>
           ) : null}
           <button
