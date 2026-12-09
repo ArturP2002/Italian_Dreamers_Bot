@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +18,7 @@ from app.models import (
     Gender,
     MaritalStatus,
     Profile,
+    ProfileDeletionReason,
     ProfilePhoto,
     ProfileStatus,
     PublicationOption,
@@ -121,6 +122,15 @@ class CoverQuestionsOut(BaseModel):
     questions: list[dict]
 
 
+class ProfileVisibilityUpdate(BaseModel):
+    hidden: bool
+
+
+class ProfileDeleteBody(BaseModel):
+    reason_code: str | None = Field(default=None, max_length=64)
+    comment: str | None = Field(default=None, max_length=1000)
+
+
 def _photo_url(file_id: str) -> str:
     if file_id.startswith("local:"):
         return f"/media/profiles/{file_id.removeprefix('local:')}"
@@ -202,8 +212,50 @@ async def get_profile(
     return _serialize(profile)
 
 
+@router.post("/visibility", response_model=ProfileOut)
+async def set_profile_visibility(
+    body: ProfileVisibilityUpdate,
+    auth: AuthContext = Depends(get_auth_context),
+    session: AsyncSession = Depends(get_session),
+) -> ProfileOut:
+    """Temporarily hide a published profile from catalog or restore it."""
+    profile = await get_user_profile(session, auth.user.id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Profile not found")
+
+    if body.hidden:
+        if profile.status == ProfileStatus.HIDDEN.value:
+            return _serialize(profile)
+        if profile.status not in {ProfileStatus.PUBLISHED.value, ProfileStatus.QUEUED.value}:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Only published profiles can be hidden",
+            )
+        profile.status = ProfileStatus.HIDDEN.value
+    else:
+        if profile.status in {ProfileStatus.PUBLISHED.value, ProfileStatus.QUEUED.value}:
+            return _serialize(profile)
+        if profile.status != ProfileStatus.HIDDEN.value:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Only hidden profiles can be restored",
+            )
+        profile.status = (
+            ProfileStatus.PUBLISHED.value
+            if profile.published_at is not None
+            else ProfileStatus.QUEUED.value
+        )
+
+    session.add(profile)
+    await session.commit()
+    profile = await get_user_profile(session, auth.user.id)
+    assert profile is not None
+    return _serialize(profile)
+
+
 @router.delete("")
 async def delete_my_profile(
+    body: ProfileDeleteBody | None = Body(default=None),
     auth: AuthContext = Depends(get_auth_context),
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
@@ -221,6 +273,16 @@ async def delete_my_profile(
     profile = result.scalar_one_or_none()
     if profile is None:
         raise HTTPException(status_code=404, detail="Profile not found")
+
+    if body and body.reason_code and body.reason_code.strip():
+        reason = ProfileDeletionReason(
+            user_id=auth.user.id,
+            profile_id=profile.id,
+            reason_code=body.reason_code.strip(),
+            comment=(body.comment or "").strip() or None,
+        )
+        session.add(reason)
+
     # Empty draft with no progress — just drop it.
     await delete_own_profile(session, settings, profile=profile)
     return {"ok": True}

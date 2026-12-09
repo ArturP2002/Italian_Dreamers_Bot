@@ -15,6 +15,7 @@ import {
   mediaUrl,
   patchGender,
   patchPlatform,
+  setProfileVisibility,
   submitProfile,
   updateProfile,
   uploadGreetingVideo,
@@ -114,6 +115,10 @@ export function ProfileWizard({ language, me, onMeRefresh }: Props) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [togglingVisibility, setTogglingVisibility] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteReason, setDeleteReason] = useState<string>("");
+  const [deleteComment, setDeleteComment] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [photoGuideOpen, setPhotoGuideOpen] = useState(false);
   const [gender, setGender] = useState<"male" | "female" | null>(
@@ -148,7 +153,8 @@ export function ProfileWizard({ language, me, onMeRefresh }: Props) {
         p.status === "approved" ||
         p.status === "awaiting_payment" ||
         p.status === "queued" ||
-        p.status === "published"
+        p.status === "published" ||
+        p.status === "hidden"
       ) {
         setPhase("done");
       } else if (profileHasDraftProgress(p)) {
@@ -546,14 +552,18 @@ export function ProfileWizard({ language, me, onMeRefresh }: Props) {
 
   if (phase === "done") {
     const status = profile?.status;
+    const isHidden = status === "hidden";
+    const canToggleVisibility = status === "published" || status === "queued" || status === "hidden";
     const [titleKey, bodyKey]: [MessageKey, MessageKey] =
-      status === "published"
-        ? ["donePublishedTitle", "donePublishedBody"]
-        : status === "queued"
-          ? ["doneQueuedTitle", "doneQueuedBody"]
-          : status === "approved" || status === "awaiting_payment"
-            ? ["doneApprovedTitle", "doneApprovedBody"]
-            : ["submittedTitle", "submittedBody"];
+      status === "hidden"
+        ? ["doneHiddenTitle", "doneHiddenBody"]
+        : status === "published"
+          ? ["donePublishedTitle", "donePublishedBody"]
+          : status === "queued"
+            ? ["doneQueuedTitle", "doneQueuedBody"]
+            : status === "approved" || status === "awaiting_payment"
+              ? ["doneApprovedTitle", "doneApprovedBody"]
+              : ["submittedTitle", "submittedBody"];
     const postUrl = profile?.channel_post_url;
     const openPost = () => {
       if (!postUrl) return;
@@ -561,41 +571,43 @@ export function ProfileWizard({ language, me, onMeRefresh }: Props) {
       if (tg?.openTelegramLink) tg.openTelegramLink(postUrl);
       else window.open(postUrl, "_blank", "noopener");
     };
-    const confirmDelete = () =>
-      new Promise<boolean>((resolve) => {
-        const tg = window.Telegram?.WebApp;
-        try {
-          if (tg?.showPopup) {
-            tg.showPopup(
-              {
-                title: t(language, "myProfileDelete"),
-                message: t(language, "myProfileDeleteConfirm"),
-                buttons: [
-                  { id: "delete", type: "destructive", text: t(language, "myProfileDeleteYes") },
-                  { id: "cancel", type: "cancel", text: t(language, "myProfileDeleteCancel") },
-                ],
-              },
-              (btn) => resolve(btn === "delete"),
-            );
-            return;
-          }
-        } catch {
-          /* popup unsupported */
-        }
-        resolve(window.confirm(t(language, "myProfileDeleteConfirm")));
-      });
-    const onDelete = async () => {
-      if (deleting) return;
-      if (!(await confirmDelete())) return;
+    const onToggleVisibility = async () => {
+      if (togglingVisibility) return;
+      setTogglingVisibility(true);
+      setError(null);
+      try {
+        const updated = await setProfileVisibility(!isHidden);
+        setProfile(updated);
+        await onMeRefresh();
+      } catch {
+        setError(t(language, "myProfileVisibilityError"));
+      } finally {
+        setTogglingVisibility(false);
+      }
+    };
+    const DELETE_REASONS: Array<{ code: string; labelKey: MessageKey }> = [
+      { code: "found_partner", labelKey: "deleteSurveyFoundPartner" },
+      { code: "found_elsewhere", labelKey: "deleteSurveyFoundElsewhere" },
+      { code: "taking_break", labelKey: "deleteSurveyTakingBreak" },
+      { code: "not_enough_matches", labelKey: "deleteSurveyNotEnoughMatches" },
+      { code: "too_expensive", labelKey: "deleteSurveyTooExpensive" },
+      { code: "other", labelKey: "deleteSurveyOther" },
+    ];
+    const onConfirmDeleteSurvey = async () => {
+      if (deleting || !deleteReason) return;
       setDeleting(true);
       setError(null);
       try {
-        await deleteMyProfile();
+        await deleteMyProfile({
+          reason_code: deleteReason,
+          comment: deleteComment.trim() || undefined,
+        });
         await onMeRefresh();
         navigate("/", { replace: true });
       } catch {
         setError(t(language, "myProfileDeleteError"));
         setDeleting(false);
+        setDeleteModalOpen(false);
       }
     };
     const photos = profile?.photos ?? [];
@@ -701,14 +713,89 @@ export function ProfileWizard({ language, me, onMeRefresh }: Props) {
         <Link to="/" className="btn btn--block my-profile-home">
           {t(language, "toHome")}
         </Link>
+        {canToggleVisibility ? (
+          <button
+            type="button"
+            className="btn btn--block btn--ghost my-profile-hide"
+            disabled={togglingVisibility}
+            onClick={() => void onToggleVisibility()}
+          >
+            {togglingVisibility
+              ? t(language, "myProfileVisibilityBusy")
+              : t(language, isHidden ? "myProfileUnhide" : "myProfileHide")}
+          </button>
+        ) : null}
         <button
           type="button"
           className="btn btn--block btn--ghost my-profile-delete"
           disabled={deleting}
-          onClick={() => void onDelete()}
+          onClick={() => {
+            setDeleteReason("");
+            setDeleteComment("");
+            setDeleteModalOpen(true);
+          }}
         >
           {deleting ? t(language, "myProfileDeleteBusy") : t(language, "myProfileDelete")}
         </button>
+
+        {deleteModalOpen ? (
+          <div
+            className="delete-survey-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-survey-title"
+            onClick={() => {
+              if (!deleting) setDeleteModalOpen(false);
+            }}
+          >
+            <div className="delete-survey-modal" onClick={(e) => e.stopPropagation()}>
+              <h2 id="delete-survey-title" className="delete-survey-modal__title">
+                {t(language, "deleteSurveyTitle")}
+              </h2>
+              <p className="delete-survey-modal__subtitle">{t(language, "deleteSurveySubtitle")}</p>
+              <div className="delete-survey-options">
+                {DELETE_REASONS.map(({ code, labelKey }) => (
+                  <button
+                    key={code}
+                    type="button"
+                    className={`delete-survey-option${deleteReason === code ? " is-active" : ""}`}
+                    onClick={() => setDeleteReason(code)}
+                    disabled={deleting}
+                  >
+                    {t(language, labelKey)}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                className="delete-survey-comment"
+                rows={3}
+                maxLength={1000}
+                value={deleteComment}
+                onChange={(e) => setDeleteComment(e.target.value)}
+                placeholder={t(language, "deleteSurveyCommentPlaceholder")}
+                disabled={deleting}
+              />
+              <div className="delete-survey-actions">
+                <button
+                  type="button"
+                  className="btn btn--block btn--ghost"
+                  disabled={deleting}
+                  onClick={() => setDeleteModalOpen(false)}
+                >
+                  {t(language, "myProfileDeleteCancel")}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--block delete-survey-actions__confirm"
+                  disabled={deleting || !deleteReason}
+                  onClick={() => void onConfirmDeleteSurvey()}
+                >
+                  {deleting ? t(language, "myProfileDeleteBusy") : t(language, "deleteSurveySubmit")}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </section>
     );
   }

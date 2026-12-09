@@ -22,6 +22,7 @@ from app.services.catalog import (
 )
 from app.services.channel import ensure_profile_translated
 from app.services.entitlements import is_new_in_catalog, is_top_now
+from app.services.greeting_video import video_url
 from app.services.likes import LikeServiceError, liked_profile_ids, matched_profile_ids, toggle_like
 from app.services.profiles import get_user_profile
 
@@ -64,6 +65,7 @@ class CatalogProfileOut(CatalogCard):
     profession: str
     hobbies: str
     about: str
+    about_original: str = ""
     desired_partner: str
     age_min: int
     age_max: int
@@ -72,6 +74,9 @@ class CatalogProfileOut(CatalogCard):
     marital_status: str
     is_mine: bool
     published_at: datetime | None = None
+    last_seen_at: datetime | None = None
+    greeting_video_url: str | None = None
+    user_language: str | None = None
 
 
 def _viewer_lang(auth: AuthContext) -> str:
@@ -340,6 +345,7 @@ async def catalog_detail(
         profession=fields.get("profession") or profile.profession,
         hobbies=fields.get("hobbies") or profile.hobbies,
         about=fields.get("about") or profile.about,
+        about_original=profile.about or "",
         desired_partner=fields.get("desired_partner") or profile.desired_partner,
         age_min=profile.age_min,
         age_max=profile.age_max,
@@ -348,6 +354,9 @@ async def catalog_detail(
         marital_status=profile.marital_status,
         is_mine=profile.user_id == auth.user.id,
         published_at=profile.published_at,
+        last_seen_at=profile.user.last_seen_at if profile.user else None,
+        greeting_video_url=video_url(profile.greeting_video_file_id),
+        user_language=profile.user.language_code if profile.user else None,
     )
 
 

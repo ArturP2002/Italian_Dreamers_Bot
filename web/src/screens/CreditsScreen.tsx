@@ -223,11 +223,17 @@ export function CreditsScreen({ language, me: meProp = null, onCreditsChange }: 
           ) : state === "active" ? (
             <>
               <h1 className="balance-hero__title">Dreamers Plus</h1>
-              <p className="balance-hero__sub">
-                {canceled
-                  ? tf(language, "subActiveCanceled", { date: plusUntil })
-                  : tf(language, "subActiveDot", { date: plusUntil })}
+              <p className="balance-hero__sub balance-hero__sub--active">
+                {canceled ? (
+                  tf(language, "subActiveCanceled", { date: plusUntil })
+                ) : (
+                  <>
+                    <span className="sub-active-dot" aria-hidden />
+                    {tf(language, "subActiveDot", { date: plusUntil }).replace(/^●\s*/, "")}
+                  </>
+                )}
               </p>
+              <p className="balance-hero__hint">{t(language, "subNoneHint")}</p>
             </>
           ) : state === "expired" ? (
             <>
@@ -286,7 +292,7 @@ export function CreditsScreen({ language, me: meProp = null, onCreditsChange }: 
               className="btn btn--block sub-connected-btn"
               onClick={() => setView("manage")}
             >
-              {language === "it" && !canceled ? t(language, "subManage") : t(language, "subConnected")}
+              {!canceled ? t(language, "subManage") : t(language, "subConnected")}
             </button>
           ) : null}
         </>

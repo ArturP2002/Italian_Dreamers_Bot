@@ -115,7 +115,7 @@ async def list_sent_likes(session: AsyncSession, user_id: int) -> list[tuple[Lik
         select(Like, Profile)
         .join(Profile, Profile.id == Like.profile_id)
         .where(Like.from_user_id == user_id, Profile.status.in_(list(CATALOG_STATUSES)))
-        .options(selectinload(Profile.photos))
+        .options(selectinload(Profile.photos), selectinload(Profile.user))
         .order_by(Like.created_at.desc())
         .limit(100)
     )
@@ -140,19 +140,26 @@ async def list_received_likes(session: AsyncSession, user_id: int) -> list[tuple
         pres = await session.execute(
             select(Profile)
             .where(Profile.user_id.in_(sender_ids), Profile.status.in_(list(CATALOG_STATUSES)))
-            .options(selectinload(Profile.photos))
+            .options(selectinload(Profile.photos), selectinload(Profile.user))
         )
         for profile in pres.scalars().all():
             profiles_by_user[profile.user_id] = profile
     return [(like, profiles_by_user.get(user.id), user) for like, user in rows]
 
 
-def like_card(profile: Profile, *, liked: bool, matched: bool) -> dict:
+def like_card(
+    profile: Profile,
+    *,
+    liked: bool,
+    matched: bool,
+    fields: dict[str, str] | None = None,
+) -> dict:
+    loc = fields or {}
     return {
         "id": profile.id,
-        "name": profile.name,
+        "name": loc.get("name") or profile.name,
         "age": profile.age,
-        "city": profile.city,
+        "city": loc.get("city") or profile.city,
         "photo_urls": card_photos(profile),
         "verified": profile.verification_status == "verified",
         "liked": liked,

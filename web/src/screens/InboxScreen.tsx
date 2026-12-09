@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { type Language, type MessageKey, t, tf } from "../i18n/messages";
-import { fetchInbox, hideMessage, mediaUrl, type MeUser, type MessageRequestItem } from "../lib/api";
+import {
+  fetchInbox,
+  hideMessage,
+  mediaUrl,
+  rejectMessage,
+  type MeUser,
+  type MessageRequestItem,
+} from "../lib/api";
 import { counterpartIsMale, openTelegramUrl } from "../lib/writePath";
 import { ensureWriteAccess } from "../lib/writeAccess";
 
@@ -58,6 +65,28 @@ function cardPhoto(item: MessageRequestItem): string | null {
   return item.profile_photo_url;
 }
 
+function cardCity(item: MessageRequestItem): string | null {
+  if (item.counterpart_city) return item.counterpart_city;
+  if (item.direction === "incoming") return item.sender_city ?? null;
+  return item.profile_city ?? null;
+}
+
+function formatTime(iso: string | null | undefined, language: Language): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  const locale = language === "it" ? "it-IT" : "ru-RU";
+  if (sameDay) {
+    return d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  }
+  return d.toLocaleDateString(locale, { day: "numeric", month: "short" });
+}
+
 function previewText(item: MessageRequestItem, language: Language): string {
   if (item.content_locked) {
     return t(language, "inboxLockedPreview");
@@ -66,7 +95,6 @@ function previewText(item: MessageRequestItem, language: Language): string {
   if (item.direction === "incoming") {
     return (showTranslated && item.text_translated) || item.text;
   }
-  // Late reply before re-open: text stays hidden for the initiator.
   if (item.status === "replied") {
     return t(language, "letterReplyHidden");
   }
@@ -83,7 +111,6 @@ function itemPath(item: MessageRequestItem): string {
 const SWIPE_OPEN = -88;
 const SWIPE_THRESHOLD = -48;
 
-/** Swipe left to reveal «Скрыть». Threads are only hidden, never deleted. */
 function SwipeRow({
   hideLabel,
   onHide,
@@ -141,7 +168,6 @@ function SwipeRow({
         onTouchEnd={onTouchEnd}
         onTouchCancel={onTouchEnd}
         onClickCapture={(e) => {
-          // A swipe (or a tap on an opened row) must not navigate.
           if (movedRef.current) {
             e.preventDefault();
             e.stopPropagation();
@@ -163,10 +189,12 @@ export function InboxScreen({ language, me, onMeRefresh }: Props) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [items, setItems] = useState<MessageRequestItem[]>([]);
-  const [pending, setPending] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<"new" | "chats">("new");
+  const tabInitializedRef = useRef(false);
   const [tgCollapsed, setTgCollapsed] = useState(false);
   const [notifBusy, setNotifBusy] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -174,8 +202,15 @@ export function InboxScreen({ language, me, onMeRefresh }: Props) {
       setLoading(true);
       const data = await fetchInbox();
       if (cancelled) return;
-      setItems(data?.items ?? []);
-      setPending(data?.pending_incoming ?? 0);
+      const list = data?.items ?? [];
+      setItems(list);
+      if (!tabInitializedRef.current) {
+        const hasNew = list.some(
+          (i) => i.direction === "incoming" && !i.can_chat && !i.moved_to_telegram,
+        );
+        setTab(hasNew ? "new" : "chats");
+        tabInitializedRef.current = true;
+      }
       setLoading(false);
     })();
     return () => {
@@ -184,7 +219,6 @@ export function InboxScreen({ language, me, onMeRefresh }: Props) {
   }, [pathname]);
 
   const onHide = useCallback(async (id: number) => {
-    // Optimistic: the row disappears right away, restored if the API fails.
     let snapshot: MessageRequestItem[] = [];
     setItems((prev) => {
       snapshot = prev;
@@ -194,6 +228,30 @@ export function InboxScreen({ language, me, onMeRefresh }: Props) {
       await hideMessage(id);
     } catch {
       setItems(snapshot);
+    }
+  }, []);
+
+  const onNotInterested = useCallback(async (item: MessageRequestItem) => {
+    setBusyId(item.id);
+    let snapshot: MessageRequestItem[] = [];
+    setItems((prev) => {
+      snapshot = prev;
+      return prev.filter((i) => i.id !== item.id);
+    });
+    try {
+      if (item.can_reject) {
+        await rejectMessage(item.id);
+      } else {
+        await hideMessage(item.id);
+      }
+    } catch {
+      try {
+        await hideMessage(item.id);
+      } catch {
+        setItems(snapshot);
+      }
+    } finally {
+      setBusyId(null);
     }
   }, []);
 
@@ -207,33 +265,33 @@ export function InboxScreen({ language, me, onMeRefresh }: Props) {
     }
   };
 
-  const chats = items.filter((i) => !i.moved_to_telegram);
+  const newItems = items.filter(
+    (i) => i.direction === "incoming" && !i.can_chat && !i.moved_to_telegram,
+  );
+  const activeChats = items.filter(
+    (i) => !(i.direction === "incoming" && !i.can_chat && !i.moved_to_telegram) && !i.moved_to_telegram,
+  );
   const inTelegram = items.filter((i) => i.moved_to_telegram);
+  const chatsCount = activeChats.length + inTelegram.length;
   const showNotifChip = me !== null && !me.bot_write_access;
 
-  const renderRow = (item: MessageRequestItem, moved: boolean) => {
+  const renderRow = (item: MessageRequestItem, opts: { moved?: boolean; isNew?: boolean }) => {
+    const moved = Boolean(opts.moved);
+    const isNew = Boolean(opts.isNew);
     const pill = pillFor(item, me);
     const photo = cardPhoto(item);
+    const city = cardCity(item);
+    const timeLabel = formatTime(item.responded_at || item.created_at, language);
     const initial = (item.direction === "incoming" ? item.sender_name : item.profile_name) || "?";
     const tgLink = moved ? item.counterpart_telegram_link : null;
+
     return (
       <li key={item.id}>
         <SwipeRow hideLabel={t(language, "hideThread")} onHide={() => void onHide(item.id)}>
-          <Link to={itemPath(item)} className={`inbox-card${moved ? " inbox-card--moved" : ""}`}>
-            <div
-              className="inbox-card__photo"
-              role={item.counterpart_profile_id ? "link" : undefined}
-              onClick={(e) => {
-                if (!item.counterpart_profile_id) return;
-                e.preventDefault();
-                e.stopPropagation();
-                navigate(`/catalog/${item.counterpart_profile_id}`);
-              }}
-            >
-              {photo ? <img src={mediaUrl(photo)} alt="" /> : <span>{initial.slice(0, 1)}</span>}
-            </div>
-            <div className="inbox-card__body">
-              <strong
+          <div className={`inbox-card-wrap${moved ? " inbox-card--moved" : ""}`}>
+            <Link to={itemPath(item)} className="inbox-card">
+              <div
+                className="inbox-card__photo"
                 role={item.counterpart_profile_id ? "link" : undefined}
                 onClick={(e) => {
                   if (!item.counterpart_profile_id) return;
@@ -242,31 +300,73 @@ export function InboxScreen({ language, me, onMeRefresh }: Props) {
                   navigate(`/catalog/${item.counterpart_profile_id}`);
                 }}
               >
-                {cardTitle(item)}
-              </strong>
-              <span className={`inbox-card__status inbox-card__status--${pill.tone}`}>
-                {t(language, pill.key)}
-              </span>
-              {moved ? (
-                tgLink ? (
-                  <span
-                    role="link"
-                    tabIndex={0}
-                    className="inbox-card__tg-link"
+                {photo ? <img src={mediaUrl(photo)} alt="" /> : <span>{initial.slice(0, 1)}</span>}
+              </div>
+              <div className="inbox-card__body">
+                <div className="inbox-card__top">
+                  <strong
+                    role={item.counterpart_profile_id ? "link" : undefined}
                     onClick={(e) => {
+                      if (!item.counterpart_profile_id) return;
                       e.preventDefault();
                       e.stopPropagation();
-                      openTelegramUrl(tgLink);
+                      navigate(`/catalog/${item.counterpart_profile_id}`);
                     }}
                   >
-                    {t(language, "openInTelegram")}
-                  </span>
-                ) : null
-              ) : (
-                <p>{previewText(item, language)}</p>
-              )}
-            </div>
-          </Link>
+                    {cardTitle(item)}
+                  </strong>
+                  {timeLabel ? <span className="inbox-card__time">{timeLabel}</span> : null}
+                </div>
+                <div className="inbox-card__meta">
+                  {city ? <span className="inbox-card__city">{city}</span> : null}
+                  {!isNew ? (
+                    <span className={`inbox-card__status inbox-card__status--${pill.tone}`}>
+                      {t(language, pill.key)}
+                    </span>
+                  ) : null}
+                </div>
+                {moved ? (
+                  tgLink ? (
+                    <span
+                      role="link"
+                      tabIndex={0}
+                      className="inbox-card__tg-link"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        openTelegramUrl(tgLink);
+                      }}
+                    >
+                      {t(language, "openInTelegram")}
+                    </span>
+                  ) : null
+                ) : (
+                  <p className="inbox-card__preview">{previewText(item, language)}</p>
+                )}
+              </div>
+            </Link>
+
+            {isNew && !item.content_locked ? (
+              <div className="inbox-card__actions">
+                <button
+                  type="button"
+                  className="btn btn--gold inbox-card__btn"
+                  disabled={busyId === item.id}
+                  onClick={() => navigate(itemPath(item))}
+                >
+                  {t(language, "inboxReplyBtn")}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--dark inbox-card__btn"
+                  disabled={busyId === item.id}
+                  onClick={() => void onNotInterested(item)}
+                >
+                  {t(language, "notInterested")}
+                </button>
+              </div>
+            ) : null}
+          </div>
         </SwipeRow>
       </li>
     );
@@ -278,15 +378,15 @@ export function InboxScreen({ language, me, onMeRefresh }: Props) {
         ← {t(language, "backHome")}
       </Link>
       <h1 className="work-title">{t(language, "inboxTitle")}</h1>
+
+      {newItems.length > 0 ? (
+        <p className="inbox-subtitle">{tf(language, "inboxWroteYou", { n: newItems.length })}</p>
+      ) : null}
+
       {(me?.unread_locked_count ?? 0) > 0 && !me?.has_unlimited ? (
         <p className="inbox-locked-banner">
           {tf(language, "inboxLockedBanner", { n: me?.unread_locked_count ?? 0 })}{" "}
           <Link to="/credits">{t(language, "waitingPlusCta")}</Link>
-        </p>
-      ) : null}
-      {pending > 0 ? (
-        <p className="home-meta">
-          {t(language, "homeLettersBadge")}: {pending}
         </p>
       ) : null}
 
@@ -301,40 +401,79 @@ export function InboxScreen({ language, me, onMeRefresh }: Props) {
         </button>
       ) : null}
 
+      <div className="inbox-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "new"}
+          className={`inbox-tabs__btn${tab === "new" ? " is-active" : ""}`}
+          onClick={() => setTab("new")}
+        >
+          {tf(language, "inboxTabNew", { n: newItems.length })}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "chats"}
+          className={`inbox-tabs__btn${tab === "chats" ? " is-active" : ""}`}
+          onClick={() => setTab("chats")}
+        >
+          {tf(language, "inboxTabChats", { n: chatsCount })}
+        </button>
+      </div>
+
       {loading ? <p className="home-meta">{t(language, "saving")}</p> : null}
 
       {!loading && items.length === 0 ? (
         <p className="work-body">{t(language, "inboxEmpty")}</p>
       ) : null}
 
-      {chats.length > 0 ? (
-        <div className="inbox-section">
-          <h2 className="inbox-section__title">{t(language, "inboxSectionChats")}</h2>
-          <ul className="inbox-list">{chats.map((item) => renderRow(item, false))}</ul>
-        </div>
+      {!loading && tab === "new" ? (
+        newItems.length > 0 ? (
+          <ul className="inbox-list">
+            {newItems.map((item) => renderRow(item, { isNew: true }))}
+          </ul>
+        ) : (
+          items.length > 0 ? <p className="work-body">{t(language, "inboxEmpty")}</p> : null
+        )
       ) : null}
 
-      {inTelegram.length > 0 ? (
-        <div className="inbox-section">
-          <div className="inbox-section__head">
-            <h2 className="inbox-section__title">
-              {tf(language, "inboxSectionTelegram", { n: inTelegram.length })}
-            </h2>
-            <button
-              type="button"
-              className="inbox-section__toggle"
-              aria-expanded={!tgCollapsed}
-              onClick={() => setTgCollapsed((v) => !v)}
-            >
-              {t(language, tgCollapsed ? "inboxExpand" : "inboxCollapse")}
-            </button>
-          </div>
-          {!tgCollapsed ? (
-            <ul className="inbox-list">{inTelegram.map((item) => renderRow(item, true))}</ul>
+      {!loading && tab === "chats" ? (
+        <>
+          {activeChats.length > 0 ? (
+            <ul className="inbox-list">
+              {activeChats.map((item) => renderRow(item, { moved: false }))}
+            </ul>
           ) : null}
-        </div>
-      ) : null}
 
+          {inTelegram.length > 0 ? (
+            <div className="inbox-section">
+              <div className="inbox-section__head">
+                <h2 className="inbox-section__title">
+                  {tf(language, "inboxSectionTelegram", { n: inTelegram.length })}
+                </h2>
+                <button
+                  type="button"
+                  className="inbox-section__toggle"
+                  aria-expanded={!tgCollapsed}
+                  onClick={() => setTgCollapsed((v) => !v)}
+                >
+                  {t(language, tgCollapsed ? "inboxExpand" : "inboxCollapse")}
+                </button>
+              </div>
+              {!tgCollapsed ? (
+                <ul className="inbox-list">
+                  {inTelegram.map((item) => renderRow(item, { moved: true }))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+
+          {activeChats.length === 0 && inTelegram.length === 0 && items.length > 0 ? (
+            <p className="work-body">{t(language, "inboxEmpty")}</p>
+          ) : null}
+        </>
+      ) : null}
     </section>
   );
 }

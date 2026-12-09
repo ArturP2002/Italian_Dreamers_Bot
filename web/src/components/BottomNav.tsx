@@ -67,10 +67,13 @@ const ITEMS: Array<{ id: NavId; to: string; label: MessageKey; icon: ReactNode }
 ];
 
 /** Routes on which the bottom menu is shown (main screens of the app). */
-export function bottomNavActive(pathname: string): NavId | null {
+export function bottomNavActive(pathname: string): NavId | "none" | null {
   if (pathname === "/") return "home";
-  if (pathname === "/catalog" || pathname.startsWith("/catalog/") || pathname === "/likes") {
+  if (pathname === "/catalog" || pathname.startsWith("/catalog/")) {
     return "members";
+  }
+  if (pathname === "/likes" || pathname === "/credits" || pathname === "/referral" || pathname === "/ads") {
+    return "none";
   }
   if (pathname.startsWith("/inbox") || pathname.startsWith("/write/") || pathname.startsWith("/chat/")) {
     return "messages";

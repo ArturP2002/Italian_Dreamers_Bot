@@ -28,6 +28,7 @@ web/dist/
 # Docker / logs
 *.log
 pgdata/
+backend/media/newcomers/
 
 # Planning / office docs (not part of the app)
 *.xlsx
@@ -40,3 +41,4 @@ pgdata/
 *.ods
 *ТЗ*.md
 *TZ*.md
+Dreamers_kak_planirovali_i_kak_seychas_zadanie_Arturu*.pdf

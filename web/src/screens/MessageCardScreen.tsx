@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  ChatCommonBlock,
+  ChatProfileTab,
+  ChatThreadHeader,
+  ChatThreadTabs,
+} from "../components/ChatThreadChrome";
 import { type Language, t, tf } from "../i18n/messages";
 import {
   fetchMessage,
-  fileComplaint,
   hideMessage,
-  mediaUrl,
   rejectMessage,
   replyMessage,
   unlockMessage,
@@ -19,13 +23,12 @@ export function MessageCardScreen({ language, onCreditsChange }: Props) {
   const navigate = useNavigate();
   const requestId = Number(id);
   const [item, setItem] = useState<MessageRequestItem | null>(null);
+  const [activeTab, setActiveTab] = useState<"chat" | "profile">("chat");
   const [showOriginal, setShowOriginal] = useState(false);
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
-  const [reportOpen, setReportOpen] = useState(false);
-  const [reportReason, setReportReason] = useState("");
 
   const reload = async () => {
     if (!Number.isFinite(requestId)) return;
@@ -70,7 +73,6 @@ export function MessageCardScreen({ language, onCreditsChange }: Props) {
     setBusy(true);
     setError(null);
     try {
-      // Pending → reject (+ hide on backend). Closed/expired → just hide from inbox.
       if (item.can_reject) {
         await rejectMessage(item.id);
       } else {
@@ -97,6 +99,9 @@ export function MessageCardScreen({ language, onCreditsChange }: Props) {
       const updated = await replyMessage(item.id, reply.trim());
       setItem(updated);
       setReply("");
+      if (updated.can_chat) {
+        navigate(`/chat/${updated.id}`, { replace: true });
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
       if (msg.includes("contact_forbidden")) setError(t(language, "contactForbidden"));
@@ -136,251 +141,189 @@ export function MessageCardScreen({ language, onCreditsChange }: Props) {
     else window.open(link, "_blank");
   };
 
-  const onReport = async () => {
-    if (!reportReason.trim()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await fileComplaint({ reason: reportReason.trim(), message_request_id: item.id });
-      setInfo(t(language, "reportSent"));
-      setReportOpen(false);
-      setReportReason("");
-    } catch {
-      setError(t(language, "errorGeneric"));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const photo = isIncoming ? item.sender_photo_url : item.profile_photo_url;
-  const title = isIncoming
-    ? `${item.sender_name ?? "—"}, ${item.sender_age ?? "—"}`
-    : item.profile_deleted
-      ? (item.profile_name ?? "—")
-      : `${item.profile_name ?? "—"}, ${item.profile_age ?? "—"}`;
+  const counterpartName = isIncoming ? (item.sender_name ?? "—") : (item.profile_name ?? "—");
+  const counterpartAge = isIncoming ? item.sender_age : item.profile_deleted ? null : item.profile_age;
+  const counterpartCity = item.counterpart_city ?? (isIncoming ? item.sender_city : item.profile_city);
 
-  // Outgoing while waiting (or closed without chat) — no one to report yet.
-  // Incoming always; outgoing after the other side replied / chat opened.
   const canReport =
     isIncoming ||
     item.status === "replied" ||
     item.status === "unlocked" ||
     item.status === "chatting";
 
+  const canDismiss = isIncoming && !item.can_chat && !item.content_locked;
+
   return (
-    <section className="screen screen--milky">
-      <Link to="/inbox" className="work-back work-back--sticky">
-        ← {t(language, "back")}
-      </Link>
+    <section className="screen screen--milky chat-screen">
+      <ChatThreadHeader
+        language={language}
+        requestId={item.id}
+        name={counterpartName}
+        age={counterpartAge}
+        city={counterpartCity}
+        heightCm={item.counterpart_height_cm}
+        verified={item.counterpart_verified}
+        photoUrl={photo}
+        profileId={item.counterpart_profile_id}
+        canReport={canReport}
+        onNotInterested={canDismiss ? () => void onNotInterested() : undefined}
+        onReportSent={(msg) => setInfo(msg)}
+      />
 
-      <article className="letter-card">
-        {item.counterpart_profile_id ? (
-          <Link to={`/catalog/${item.counterpart_profile_id}`} className="letter-card__hero">
-            {photo ? <img src={mediaUrl(photo)} alt="" /> : <div className="letter-card__placeholder" />}
-            <div className="letter-card__hero-veil" />
-            <div className="letter-card__hero-meta">
-              <h1>{title}</h1>
-              {!isIncoming && item.profile_city ? <p>{item.profile_city}</p> : null}
+      <ChatThreadTabs
+        language={language}
+        activeTab={activeTab}
+        onChange={setActiveTab}
+        hasProfile={Boolean(item.counterpart_profile_id)}
+      />
+
+      {activeTab === "profile" && item.counterpart_profile_id ? (
+        <ChatProfileTab
+          language={language}
+          profileId={item.counterpart_profile_id}
+          commonPoints={item.common_points}
+        />
+      ) : (
+        <>
+          <ChatCommonBlock language={language} points={item.common_points} />
+
+          {!item.content_locked ? (
+            <div className="chat-toggle">
+              <button
+                type="button"
+                className={!showOriginal ? "is-active" : ""}
+                onClick={() => setShowOriginal(false)}
+              >
+                {t(language, "showTranslation")}
+              </button>
+              <button
+                type="button"
+                className={showOriginal ? "is-active" : ""}
+                onClick={() => setShowOriginal(true)}
+              >
+                {t(language, "showOriginal")}
+              </button>
             </div>
-          </Link>
-        ) : (
-          <div className="letter-card__hero">
-            {photo ? <img src={mediaUrl(photo)} alt="" /> : <div className="letter-card__placeholder" />}
-            <div className="letter-card__hero-veil" />
-            <div className="letter-card__hero-meta">
-              <h1>{title}</h1>
-              {!isIncoming && item.profile_city ? <p>{item.profile_city}</p> : null}
-            </div>
+          ) : null}
+
+          <div className="chat-stream">
+            {item.profile_deleted ? (
+              <p className="letter-card__notice">{t(language, "profileDeletedNote")}</p>
+            ) : null}
+
+            {item.status === "expired" ? (
+              <p className="letter-card__notice">
+                {t(language, isIncoming ? "letterExpiredIncoming" : "letterExpiredOutgoing")}
+              </p>
+            ) : null}
+
+            {!item.content_locked && letterText ? (
+              <div className={`chat-bubble ${isIncoming ? "is-theirs" : "is-mine"}`}>
+                <p className="chat-bubble__text">{letterText}</p>
+                {letterSecondary ? (
+                  <p className="chat-bubble__translation">{letterSecondary}</p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {!isIncoming && item.status === "pending" && !item.profile_deleted ? (
+              <p className="home-meta">{t(language, "writePushHint")}</p>
+            ) : null}
+
+            {!isIncoming && item.can_unlock ? (
+              <p className="letter-card__notice">{t(language, "letterReplyHidden")}</p>
+            ) : null}
+
+            {replyShown ? (
+              <div className={`chat-bubble ${isIncoming ? "is-mine" : "is-theirs"}`}>
+                <p className="chat-bubble__text">{replyShown}</p>
+                {replySecondary ? (
+                  <p className="chat-bubble__translation">{replySecondary}</p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {item.content_locked ? (
+              <div className="letter-card__actions letter-card__pay">
+                <h2 className="work-title" style={{ fontSize: 24 }}>
+                  {t(language, "inboxLockedTitle")}
+                </h2>
+                <p className="work-body">{t(language, "inboxLockedHint")}</p>
+                <Link to="/credits" className="btn btn--block btn--plum btn--pill">
+                  {t(language, "waitingPlusCta")}
+                </Link>
+              </div>
+            ) : null}
+
+            {item.can_unlock ? (
+              <div className="letter-card__actions letter-card__pay">
+                <h2 className="work-title" style={{ fontSize: 24 }}>
+                  {t(language, "unlockTitle")}
+                </h2>
+                <p className="work-body">{t(language, "unlockHint")}</p>
+                {item.has_unlimited || (item.gift_credits_left ?? 0) > 0 ? (
+                  <button
+                    type="button"
+                    className="btn btn--block btn--plum btn--pill"
+                    disabled={busy}
+                    onClick={() => void onUnlock()}
+                  >
+                    {item.has_unlimited
+                      ? t(language, "unlockUnlimited")
+                      : tf(language, "unlockWithGift", { n: item.gift_credits_left ?? 0 })}
+                  </button>
+                ) : (
+                  <Link to="/credits" className="btn btn--block btn--plum btn--pill">
+                    {t(language, "unlockNeedPlus")}
+                  </Link>
+                )}
+              </div>
+            ) : null}
+
+            {item.can_chat ? (
+              <div className="letter-card__actions">
+                <Link to={`/chat/${item.id}`} className="btn btn--block btn--dark">
+                  {t(language, "openChat")}
+                </Link>
+                {item.counterpart_telegram_link ? (
+                  <button type="button" className="btn btn--block btn--ghost" onClick={openTg}>
+                    {t(language, "openTelegram")}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
-        )}
 
-        <div className="letter-card__toggle">
-          <button
-            type="button"
-            className={!showOriginal ? "is-active" : ""}
-            onClick={() => setShowOriginal(false)}
-          >
-            {t(language, "showTranslation")}
-          </button>
-          <button
-            type="button"
-            className={showOriginal ? "is-active" : ""}
-            onClick={() => setShowOriginal(true)}
-          >
-            {t(language, "showOriginal")}
-          </button>
-        </div>
+          {info ? <p className="home-meta">{info}</p> : null}
+          {error ? <p className="form-error">{error}</p> : null}
 
-        {item.profile_deleted ? (
-          <p className="letter-card__notice">{t(language, "profileDeletedNote")}</p>
-        ) : null}
-
-        {item.status === "expired" ? (
-          <p className="letter-card__notice">
-            {t(
-              language,
-              isIncoming ? "letterExpiredIncoming" : "letterExpiredOutgoing",
-            )}
-          </p>
-        ) : null}
-
-        <h2 className="letter-card__label">{t(language, "cardLetter")}</h2>
-        <p className="letter-card__text">{letterText}</p>
-        {letterSecondary ? <p className="letter-card__original">{letterSecondary}</p> : null}
-
-        {!isIncoming && item.status === "pending" && !item.profile_deleted ? (
-          <p className="home-meta" style={{ padding: "0 16px 12px" }}>
-            {t(language, "writePushHint")}
-          </p>
-        ) : null}
-
-        {!isIncoming && item.can_unlock ? (
-          <p className="letter-card__notice">{t(language, "letterReplyHidden")}</p>
-        ) : null}
-
-        {replyShown ? (
-          <>
-            <h2 className="letter-card__label">{t(language, "reply")}</h2>
-            <p className="letter-card__text">{replyShown}</p>
-            {replySecondary ? <p className="letter-card__original">{replySecondary}</p> : null}
-          </>
-        ) : null}
-
-        {item.can_reply ? (
-          <div className="letter-card__actions">
-            <p className="home-meta">
-              {t(language, item.status === "expired" ? "replyExpiredHint" : "replyFreeHint")}
-            </p>
-            <div className="field">
-              <textarea
-                rows={4}
+          {item.can_reply ? (
+            <form
+              className="chat-composer"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void onReply();
+              }}
+            >
+              <input
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
                 placeholder={t(language, "replyPlaceholder")}
-              />
-            </div>
-            <button
-              type="button"
-              className="btn btn--block btn--dark"
-              disabled={busy || !reply.trim()}
-              onClick={() => void onReply()}
-            >
-              {t(language, "sendReply")}
-            </button>
-            <button
-              type="button"
-              className="btn btn--block btn--ghost"
-              disabled={busy}
-              onClick={() => void onNotInterested()}
-            >
-              {t(language, "notInterested")}
-            </button>
-          </div>
-        ) : null}
-
-        {/* Closed / no-reply: still allow «Не интересно» = hide from inbox */}
-        {isIncoming && !item.can_reply && !item.can_chat && !item.content_locked ? (
-          <div className="letter-card__actions">
-            <button
-              type="button"
-              className="btn btn--block btn--ghost"
-              disabled={busy}
-              onClick={() => void onNotInterested()}
-            >
-              {t(language, "notInterested")}
-            </button>
-          </div>
-        ) : null}
-
-        {item.content_locked ? (
-          <div className="letter-card__actions letter-card__pay">
-            <h2 className="work-title" style={{ fontSize: 28 }}>
-              {t(language, "inboxLockedTitle")}
-            </h2>
-            <p className="work-body">{t(language, "inboxLockedHint")}</p>
-            <Link to="/credits" className="btn btn--block btn--plum btn--pill">
-              {t(language, "waitingPlusCta")}
-            </Link>
-          </div>
-        ) : null}
-
-        {item.can_unlock ? (
-          <div className="letter-card__actions letter-card__pay">
-            <h2 className="work-title" style={{ fontSize: 28 }}>
-              {t(language, "unlockTitle")}
-            </h2>
-            <p className="work-body">{t(language, "unlockHint")}</p>
-            {item.has_unlimited || (item.gift_credits_left ?? 0) > 0 ? (
-              <button
-                type="button"
-                className="btn btn--block btn--plum btn--pill"
                 disabled={busy}
-                onClick={() => void onUnlock()}
-              >
-                {item.has_unlimited
-                  ? t(language, "unlockUnlimited")
-                  : tf(language, "unlockWithGift", { n: item.gift_credits_left ?? 0 })}
-              </button>
-            ) : (
-              <Link to="/credits" className="btn btn--block btn--plum btn--pill">
-                {t(language, "unlockNeedPlus")}
-              </Link>
-            )}
-          </div>
-        ) : null}
-
-        {item.can_chat ? (
-          <div className="letter-card__actions">
-            <Link to={`/chat/${item.id}`} className="btn btn--block btn--dark">
-              {t(language, "openChat")}
-            </Link>
-            {item.counterpart_telegram_link ? (
-              <button type="button" className="btn btn--block btn--ghost" onClick={openTg}>
-                {t(language, "openTelegram")}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-
-        {canReport ? (
-        <div className="letter-card__actions">
-          {!reportOpen ? (
-            <button
-              type="button"
-              className="btn btn--block btn--ghost"
-              disabled={busy}
-              onClick={() => setReportOpen(true)}
-            >
-              {t(language, "report")}
-            </button>
-          ) : (
-            <>
-              <h2 className="letter-card__label">{t(language, "reportTitle")}</h2>
-              <p className="home-meta">{t(language, "reportHint")}</p>
-              <div className="field">
-                <textarea
-                  rows={3}
-                  value={reportReason}
-                  onChange={(e) => setReportReason(e.target.value)}
-                  placeholder={t(language, "reportPlaceholder")}
-                />
-              </div>
+              />
               <button
-                type="button"
-                className="btn btn--block btn--dark"
-                disabled={busy || !reportReason.trim()}
-                onClick={() => void onReport()}
+                type="submit"
+                className="chat-composer__send chat-composer__send--gold"
+                aria-label={t(language, "sendReply")}
+                disabled={busy || !reply.trim()}
               >
-                {t(language, "reportSend")}
+                ↑
               </button>
-            </>
-          )}
-        </div>
-        ) : null}
-
-        {info ? <p className="home-meta">{info}</p> : null}
-        {error ? <p className="form-error">{error}</p> : null}
-      </article>
+            </form>
+          ) : null}
+        </>
+      )}
     </section>
   );
 }

@@ -369,6 +369,42 @@ async def get_catalog_profile(session: AsyncSession, profile_id: int) -> Profile
     return result.scalar_one_or_none()
 
 
+_CITY_IT_TO_RU: dict[str, str] = {
+    "milano": "Милан",
+    "roma": "Рим",
+    "bologna": "Болонья",
+    "firenze": "Флоренция",
+    "torino": "Турин",
+    "napoli": "Неаполь",
+    "verona": "Верона",
+    "padova": "Падуя",
+    "bergamo": "Бергамо",
+    "genova": "Генуя",
+    "venezia": "Венеция",
+    "palermo": "Палермо",
+    "bari": "Бари",
+    "catania": "Катания",
+    "trieste": "Триест",
+    "brescia": "Брешиа",
+    "parma": "Парма",
+    "modena": "Модена",
+    "rimini": "Римини",
+    "como": "Комо",
+}
+_CITY_RU_TO_IT: dict[str, str] = {v.lower(): k.title() for k, v in _CITY_IT_TO_RU.items()}
+
+
+def _fallback_city(city: str, lang: str) -> str:
+    key = city.strip().lower()
+    if not key:
+        return city
+    if lang == "ru":
+        return _CITY_IT_TO_RU.get(key, city)
+    if lang == "it":
+        return _CITY_RU_TO_IT.get(key, city)
+    return city
+
+
 def localized_catalog_fields(profile: Profile, viewer_lang: str) -> dict[str, str]:
     """Return catalog text in the viewer's language when a cached translation exists."""
     from app.services.channel import source_language_for_profile
@@ -378,7 +414,12 @@ def localized_catalog_fields(profile: Profile, viewer_lang: str) -> dict[str, st
     use_tr = (
         lang != source
         and profile.translated_language == lang
-        and bool(profile.about_translated or profile.desired_partner_translated)
+        and bool(
+            profile.city_translated
+            or profile.country_translated
+            or profile.about_translated
+            or profile.desired_partner_translated
+        )
     )
 
     def pick(original: str | None, translated: str | None) -> str:
@@ -386,9 +427,13 @@ def localized_catalog_fields(profile: Profile, viewer_lang: str) -> dict[str, st
             return translated
         return original or ""
 
+    city = pick(profile.city, profile.city_translated)
+    if not (use_tr and profile.city_translated):
+        city = _fallback_city(city, lang)
+
     return {
         "name": pick(profile.name, profile.name_translated),
-        "city": pick(profile.city, profile.city_translated),
+        "city": city,
         "country": pick(profile.country, profile.country_translated),
         "profession": pick(profile.profession, profile.profession_translated),
         "about": pick(profile.about, profile.about_translated),

@@ -82,7 +82,11 @@ async def delete_own_profile(
     profile: Profile,
 ) -> None:
     """User deletes their own questionnaire from the mini-app (any status)."""
-    if profile.status == ProfileStatus.PUBLISHED.value:
+    was_published = profile.status == ProfileStatus.PUBLISHED.value or (
+        profile.status == ProfileStatus.HIDDEN.value
+        and (profile.published_at is not None or profile.channel_message_id is not None)
+    )
+    if was_published:
         await take_down_and_delete_profile(
             session, settings, profile=profile, admin=None, notify_user=False
         )
@@ -139,7 +143,11 @@ async def take_down_and_delete_profile(
     admin: User | None,
     notify_user: bool,
 ) -> TakedownOutcome:
-    if profile.status != ProfileStatus.PUBLISHED.value:
+    can_takedown = profile.status == ProfileStatus.PUBLISHED.value or (
+        profile.status == ProfileStatus.HIDDEN.value
+        and (profile.published_at is not None or profile.channel_message_id is not None)
+    )
+    if not can_takedown:
         raise ValueError("Only published profiles can be taken down")
 
     channel = await delete_publication_messages(settings, profile)

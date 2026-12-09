@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
@@ -14,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import AuthContext, get_auth_context
 from app.config import Settings, get_settings
 from app.database import get_session
-from app.models import MessageRequest, MessageRequestStatus, ProfileStatus, User
+from app.models import MessageRequest, MessageRequestStatus, Profile, ProfileStatus, User, VerificationStatus
 from app.services.messages import (
     MessageServiceError,
     create_message_request,
@@ -71,6 +72,7 @@ class MessageRequestOut(BaseModel):
     sender_name: str | None
     sender_age: int | None
     sender_photo_url: str | None
+    sender_city: str | None = None
     profile_id: int | None
     profile_name: str | None
     profile_age: int | None
@@ -78,6 +80,10 @@ class MessageRequestOut(BaseModel):
     profile_city: str | None
     profile_about: str | None
     counterpart_profile_id: int | None = None
+    counterpart_city: str | None = None
+    counterpart_height_cm: int | None = None
+    counterpart_verified: bool = False
+    common_points: list[str] = Field(default_factory=list)
     counterpart_username: str | None
     counterpart_telegram_link: str | None
     profile_deleted: bool = False
@@ -134,9 +140,12 @@ class ChatOut(BaseModel):
     counterpart_name: str | None
     counterpart_age: int | None = None
     counterpart_city: str | None = None
+    counterpart_height_cm: int | None = None
+    counterpart_verified: bool = False
     counterpart_photo_url: str | None = None
     counterpart_profile_id: int | None = None
     counterpart_telegram_link: str | None
+    common_points: list[str] = Field(default_factory=list)
     profile_deleted: bool = False
     can_send: bool
     unlock_from_gift: bool = False
@@ -258,15 +267,132 @@ def _raise_service(exc: MessageServiceError) -> None:
     raise HTTPException(status_code=mapping.get(exc.code, 400), detail={"code": exc.code, "message": exc.message})
 
 
+_COMMON_STOPWORDS = {
+    "и", "в", "на", "с", "по", "для", "или", "не", "но", "из", "от", "до", "за", "к", "о", "об",
+    "люблю", "нравится", "очень", "много", "все", "всё", "свои", "свой", "как", "что", "это",
+    "e", "in", "di", "da", "con", "per", "che", "non", "una", "uno", "del", "della", "dei", "delle",
+    "amo", "molto", "mi", "piace", "fare", "sono", "anche", "tutto", "tutti",
+    "and", "the", "for", "with", "love", "like", "very", "much",
+}
+
+
+def _localize_field(original: str | None, translated: str | None, viewer_lang: str) -> str | None:
+    lang = (viewer_lang or "ru").lower()
+    if lang.startswith("ru"):
+        if translated and any("\u0400" <= ch <= "\u04ff" for ch in translated):
+            return translated
+        return original or translated
+    if lang.startswith("it"):
+        if translated and not any("\u0400" <= ch <= "\u04ff" for ch in translated):
+            return translated
+        return original or translated
+    return original or translated
+
+
+def _localize_profile_city(profile: Profile | None, viewer_lang: str) -> str | None:
+    if profile is None:
+        return None
+    return _localize_field(profile.city, profile.city_translated, viewer_lang)
+
+
+def _hobby_tokens(text: str | None) -> dict[str, str]:
+    if not text:
+        return {}
+    out: dict[str, str] = {}
+    for raw in re.split(r"[,;./·•\n]+", text):
+        phrase = raw.strip()
+        if not phrase:
+            continue
+        for word in re.findall(r"[A-Za-zА-Яа-яЁёÀ-ÿ]{4,}", phrase):
+            key = word.lower()
+            if key not in _COMMON_STOPWORDS and key not in out:
+                out[key] = word.capitalize()
+    return out
+
+
+def _compute_common_points(
+    my_profile: Profile | None,
+    peer_profile: Profile | None,
+    viewer_lang: str = "ru",
+) -> list[str]:
+    if my_profile is None or peer_profile is None:
+        return []
+    is_it = (viewer_lang or "ru").lower().startswith("it")
+    points: list[str] = []
+
+    my_cities = {
+        c.strip().lower()
+        for c in (my_profile.city, my_profile.city_translated)
+        if c and c.strip()
+    }
+    peer_cities = {
+        c.strip().lower()
+        for c in (peer_profile.city, peer_profile.city_translated)
+        if c and c.strip()
+    }
+    if my_cities and peer_cities and (my_cities & peer_cities):
+        city_label = _localize_profile_city(peer_profile, viewer_lang) or peer_profile.city
+        points.append(
+            f"Stessa città — {city_label}" if is_it else f"Один город — {city_label}"
+        )
+    else:
+        my_countries = {
+            c.strip().lower()
+            for c in (my_profile.country, my_profile.country_translated)
+            if c and c.strip()
+        }
+        peer_countries = {
+            c.strip().lower()
+            for c in (peer_profile.country, peer_profile.country_translated)
+            if c and c.strip()
+        }
+        if my_countries and peer_countries and (my_countries & peer_countries):
+            country_label = _localize_field(
+                peer_profile.country, peer_profile.country_translated, viewer_lang
+            ) or peer_profile.country
+            points.append(
+                f"Stesso paese — {country_label}" if is_it else f"Одна страна — {country_label}"
+            )
+
+    my_tokens = _hobby_tokens(my_profile.hobbies)
+    my_tokens.update(_hobby_tokens(getattr(my_profile, "hobbies_translated", None)))
+    peer_tokens = _hobby_tokens(peer_profile.hobbies)
+    peer_tokens.update(_hobby_tokens(getattr(peer_profile, "hobbies_translated", None)))
+    shared_keys = [k for k in my_tokens if k in peer_tokens]
+    if shared_keys:
+        labels = [my_tokens[k] for k in shared_keys[:3]]
+        joined = ", ".join(labels)
+        points.append(
+            f"Interessi in comune: {joined}" if is_it else f"Общие интересы: {joined}"
+        )
+
+    if my_profile.wants_children and peer_profile.wants_children:
+        if my_profile.wants_children == peer_profile.wants_children == "yes":
+            points.append("Entrambi volete figli" if is_it else "Оба хотите детей")
+        elif my_profile.wants_children == peer_profile.wants_children == "no":
+            points.append("Entrambi non volete figli" if is_it else "Оба не планируете детей")
+    if my_profile.has_children and peer_profile.has_children:
+        points.append("Entrambi avete figli" if is_it else "У обоих есть дети")
+
+    return points[:4]
+
+
 def _serialize_request(mr: MessageRequest, viewer: User, *, has_unlimited: bool = False) -> MessageRequestOut:
     profile = mr.profile
     is_incoming = bool(profile and profile.user_id == viewer.id)
     direction = "incoming" if is_incoming else "outgoing"
+    viewer_lang = viewer.language_code or "ru"
 
     profile_photo = None
     if profile and profile.photos:
         first = sorted(profile.photos, key=lambda p: p.position)[0]
         profile_photo = _photo_url(first.file_id)
+
+    sender_prof = mr.sender.profile if mr.sender else None
+    sender_photo = _photo_url(mr.sender_photo_file_id)
+    if not sender_photo and sender_prof and sender_prof.photos:
+        first_sp = sorted(sender_prof.photos, key=lambda p: p.position)[0]
+        sender_photo = _photo_url(first_sp.file_id)
 
     status_val = mr.status
     can_chat = status_val in {
@@ -329,12 +455,29 @@ def _serialize_request(mr: MessageRequest, viewer: User, *, has_unlimited: bool 
             MessageRequestStatus.EXPIRED.value,
         }
     )
-    counterpart_profile_id = None
     if is_incoming:
-        sender_prof = mr.sender.profile if mr.sender else None
+        counterpart_profile = sender_prof
+        my_profile = profile
         counterpart_profile_id = sender_prof.id if sender_prof else None
     else:
+        counterpart_profile = profile
+        my_profile = sender_prof
         counterpart_profile_id = mr.profile_id
+
+    sender_city = _localize_profile_city(sender_prof, viewer_lang)
+    profile_city = _localize_profile_city(profile, viewer_lang)
+    counterpart_city = sender_city if is_incoming else profile_city
+    counterpart_height_cm = (
+        counterpart_profile.height_cm
+        if counterpart_profile and counterpart_profile.height_cm
+        else None
+    )
+    counterpart_verified = bool(
+        counterpart_profile
+        and counterpart_profile.verification_status == VerificationStatus.VERIFIED.value
+    )
+    common_points = _compute_common_points(my_profile, counterpart_profile, viewer_lang)
+
     return MessageRequestOut(
         id=mr.id,
         status=status_val,
@@ -345,14 +488,19 @@ def _serialize_request(mr: MessageRequest, viewer: User, *, has_unlimited: bool 
         reply_text_translated=reply_text_translated,
         sender_name=mr.sender_name,
         sender_age=mr.sender_age,
-        sender_photo_url=_photo_url(mr.sender_photo_file_id),
+        sender_photo_url=sender_photo,
+        sender_city=sender_city,
         profile_id=mr.profile_id,
         profile_name=profile.name if profile else mr.profile_name_snapshot,
         profile_age=profile.age if profile else None,
         profile_photo_url=profile_photo,
-        profile_city=profile.city if profile else None,
+        profile_city=profile_city,
         profile_about=profile.about if profile else None,
         counterpart_profile_id=counterpart_profile_id,
+        counterpart_city=counterpart_city,
+        counterpart_height_cm=counterpart_height_cm,
+        counterpart_verified=counterpart_verified,
+        common_points=common_points,
         counterpart_username=counterpart_username,
         counterpart_telegram_link=_tg_link(counterpart_username) if can_chat else None,
         profile_deleted=mr.profile_deleted_at is not None,
@@ -688,18 +836,30 @@ async def get_chat(
     peer_shared = bool(
         mr.sender_telegram_shared_at if is_incoming else mr.recipient_telegram_shared_at
     )
+    viewer_lang = auth.user.language_code or "ru"
+    sender_prof = mr.sender.profile if mr.sender else None
+    if sender_prof is None:
+        sender_prof = await get_user_profile(session, mr.sender_user_id)
+
     photo = None
     age = None
     city = None
     if is_incoming:
         counterpart = mr.sender_name
         age = mr.sender_age
+        city = _localize_profile_city(sender_prof, viewer_lang)
         photo = _photo_url(mr.sender_photo_file_id)
+        if not photo and sender_prof and sender_prof.photos:
+            first_sp = sorted(sender_prof.photos, key=lambda p: p.position)[0]
+            photo = _photo_url(first_sp.file_id)
         uname = mr.sender.telegram_username if mr.sender else None
+        counterpart_profile = sender_prof
+        my_profile = mr.profile
+        counterpart_profile_id = sender_prof.id if sender_prof else None
     else:
         counterpart = mr.profile.name if mr.profile else mr.profile_name_snapshot
         age = mr.profile.age if mr.profile else None
-        city = mr.profile.city if mr.profile else None
+        city = _localize_profile_city(mr.profile, viewer_lang)
         if mr.profile and mr.profile.photos:
             first = sorted(mr.profile.photos, key=lambda p: p.position)[0]
             photo = _photo_url(first.file_id)
@@ -707,18 +867,22 @@ async def get_chat(
             (mr.profile.telegram_username if mr.profile else None)
             or (mr.profile.user.telegram_username if mr.profile and mr.profile.user else None)
         )
-    peer_link = _tg_link(uname) if peer_shared else None
-    counterpart_profile_id = None
-    if is_incoming:
-        if mr.sender and mr.sender.profile:
-            counterpart_profile_id = mr.sender.profile.id
-        else:
-            from app.services.profiles import get_user_profile
-
-            sp = await get_user_profile(session, mr.sender_user_id)
-            counterpart_profile_id = sp.id if sp else None
-    else:
+        counterpart_profile = mr.profile
+        my_profile = sender_prof
         counterpart_profile_id = mr.profile_id
+
+    peer_link = _tg_link(uname) if peer_shared else None
+    counterpart_height_cm = (
+        counterpart_profile.height_cm
+        if counterpart_profile and counterpart_profile.height_cm
+        else None
+    )
+    counterpart_verified = bool(
+        counterpart_profile
+        and counterpart_profile.verification_status == VerificationStatus.VERIFIED.value
+    )
+    common_points = _compute_common_points(my_profile, counterpart_profile, viewer_lang)
+
     return ChatOut(
         request_id=mr.id,
         status=mr.status,
@@ -736,9 +900,12 @@ async def get_chat(
         counterpart_name=counterpart,
         counterpart_age=age,
         counterpart_city=city,
+        counterpart_height_cm=counterpart_height_cm,
+        counterpart_verified=counterpart_verified,
         counterpart_photo_url=photo,
         counterpart_profile_id=counterpart_profile_id,
         counterpart_telegram_link=peer_link,
+        common_points=common_points,
         profile_deleted=mr.profile is None,
         can_send=mr.profile is not None,
         unlock_from_gift=bool(mr.unlock_from_gift),

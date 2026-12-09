@@ -486,6 +486,23 @@ class ProfileTakedown(Base):
     admin: Mapped[User | None] = relationship(foreign_keys=[admin_user_id])
 
 
+class ProfileDeletionReason(Base):
+    """Exit survey answer recorded when a user deletes their own profile."""
+
+    __tablename__ = "profile_deletion_reasons"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    profile_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reason_code: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
+    )
+
+
 class Payment(Base):
     __tablename__ = "payments"
 

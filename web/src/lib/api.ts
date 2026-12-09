@@ -229,6 +229,7 @@ export type CatalogProfile = CatalogCard & {
   profession: string;
   hobbies: string;
   about: string;
+  about_original?: string;
   desired_partner: string;
   age_min: number;
   age_max: number;
@@ -237,6 +238,9 @@ export type CatalogProfile = CatalogCard & {
   marital_status: string;
   is_mine: boolean;
   published_at: string | null;
+  last_seen_at?: string | null;
+  greeting_video_url?: string | null;
+  user_language?: string | null;
 };
 
 export type AdminRejectPreset = { id: string; text: string };
@@ -362,6 +366,7 @@ export type MessageRequestItem = {
   sender_name: string | null;
   sender_age: number | null;
   sender_photo_url: string | null;
+  sender_city?: string | null;
   profile_id: number | null;
   profile_name: string | null;
   profile_age: number | null;
@@ -369,6 +374,10 @@ export type MessageRequestItem = {
   profile_city: string | null;
   profile_about: string | null;
   counterpart_profile_id?: number | null;
+  counterpart_city?: string | null;
+  counterpart_height_cm?: number | null;
+  counterpart_verified?: boolean;
+  common_points?: string[];
   counterpart_username: string | null;
   counterpart_telegram_link: string | null;
   profile_deleted: boolean;
@@ -433,9 +442,12 @@ export type ChatThread = {
   counterpart_name: string | null;
   counterpart_age?: number | null;
   counterpart_city?: string | null;
+  counterpart_height_cm?: number | null;
+  counterpart_verified?: boolean;
   counterpart_photo_url?: string | null;
   counterpart_profile_id?: number | null;
   counterpart_telegram_link: string | null;
+  common_points?: string[];
   profile_deleted: boolean;
   can_send: boolean;
   unlock_from_gift?: boolean;
@@ -594,9 +606,31 @@ export async function submitProfile(): Promise<Profile> {
   return apiFetchJsonOrThrow<Profile>("/api/me/profile/submit", { method: "POST" });
 }
 
+/** Temporarily hides a published profile from catalog or restores it. */
+export async function setProfileVisibility(hidden: boolean): Promise<Profile> {
+  return apiFetchJsonOrThrow<Profile>("/api/me/profile/visibility", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ hidden }),
+  });
+}
+
+export type DeleteProfilePayload = {
+  reason_code?: string;
+  comment?: string;
+};
+
 /** Deletes the current user's profile (channel post + catalog if published). */
-export async function deleteMyProfile(): Promise<void> {
-  await apiFetchJsonOrThrow<{ ok: boolean }>("/api/me/profile", { method: "DELETE" });
+export async function deleteMyProfile(payload?: DeleteProfilePayload): Promise<void> {
+  await apiFetchJsonOrThrow<{ ok: boolean }>("/api/me/profile", {
+    method: "DELETE",
+    ...(payload
+      ? {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }
+      : {}),
+  });
 }
 
 export async function uploadProfilePhoto(file: File): Promise<Profile> {

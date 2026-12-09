@@ -28,10 +28,9 @@ const FUNNEL_STEPS = [
   "homeStepReview",
   "homeStepPay",
   "homeStepApp",
-  "homeStepChannel",
 ] as const;
 
-/** currentStep: 0–4 active ring; 5 = all gold checks (published in channel). */
+/** currentStep: 0–3 active ring; 4 = all gold checks (published in app). */
 function funnelCurrent(status: string | null): number {
   switch (status) {
     case "new":
@@ -41,9 +40,8 @@ function funnelCurrent(status: string | null): number {
     case "awaiting_payment":
       return 2;
     case "queued":
-      return 4;
     case "published":
-      return 5;
+      return 4;
     case "draft":
     case "hidden":
     default:
@@ -234,7 +232,7 @@ export function HomeScreen({ language, me, onLanguageChange, onMeRefresh }: Prop
         <ol className="home-stepper" aria-label={t(language, "homeYourProfile")}>
           {FUNNEL_STEPS.map((key, index) => {
             const done = index < currentStep;
-            const current = index === currentStep && currentStep < 5;
+            const current = index === currentStep && currentStep < FUNNEL_STEPS.length;
             return (
               <li
                 key={key}
@@ -399,6 +397,11 @@ export function HomeScreen({ language, me, onLanguageChange, onMeRefresh }: Prop
               <path d="M9.8 15.5 9.6 19c.3 0 .5-.1.7-.3l1.7-1.6 3.5 2.6c.6.3 1.1.2 1.3-.6l2.3-10.9c.2-.9-.3-1.3-.9-1.1L4.2 11.2c-.9.3-.9.8-.2 1l3.5 1.1 8.1-5.1c.4-.2.7 0 .4.3l-6.2 7z" />
             </svg>
           </span>
+          {config?.channel_members != null && config.channel_members > 0 ? (
+            <span className="home-channel-card__count">
+              {config.channel_members.toLocaleString("ru-RU")}
+            </span>
+          ) : null}
           <span className="home-channel-card__heart" aria-hidden>
             <img src={homeAssets.channelHeart} alt="" />
           </span>
@@ -470,28 +473,6 @@ export function HomeScreen({ language, me, onLanguageChange, onMeRefresh }: Prop
           ›
         </span>
       </Link>
-
-      {me?.has_unlimited && me.unlimited_until ? (
-        <Link to="/credits" className="home-plus-chip">
-          <span className="home-plus-chip__mark" aria-hidden>
-            ✦
-          </span>
-          <span className="home-plus-chip__copy">
-            <strong>Dreamers Plus</strong>
-            <span>
-              {tf(language, "homePlusUntilChip", {
-                date: new Date(me.unlimited_until).toLocaleDateString(
-                  language === "it" ? "it-IT" : "ru-RU",
-                  { day: "numeric", month: "long" },
-                ),
-              })}
-            </span>
-          </span>
-          <span className="home-plus-chip__chevron" aria-hidden>
-            ›
-          </span>
-        </Link>
-      ) : null}
 
       {me?.is_soft_banned ? (
         <p className="home-meta">

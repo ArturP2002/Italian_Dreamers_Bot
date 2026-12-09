@@ -197,13 +197,23 @@ async def make_npc(
             )
         ).scalar_one_or_none()
         if profile:
+            lang = "it" if idx % 3 == 0 else "ru"
+            other_lang = "ru" if lang == "it" else "it"
+            if not profile.city_translated:
+                profile.translated_language = other_lang
+                profile.city_translated = (CITIES_RU if lang == "it" else CITIES_IT)[idx % len(CITIES_RU)]
+                profile.country_translated = "Италия" if lang == "it" else "Italia"
+                session.add(profile)
             return existing, profile
 
     names = FEMALE_NAMES if gender == "female" else MALE_NAMES
     name = names[idx % len(names)]
     lang = "it" if idx % 3 == 0 else "ru"
+    other_lang = "ru" if lang == "it" else "it"
     city = (CITIES_IT if lang == "it" else CITIES_RU)[idx % len(CITIES_RU)]
+    city_tr = (CITIES_RU if lang == "it" else CITIES_IT)[idx % len(CITIES_RU)]
     country = "Italia" if lang == "it" else "Италия"
+    country_tr = "Италия" if lang == "it" else "Italia"
     now = utcnow()
     user = User(
         telegram_id=tg,
@@ -231,6 +241,9 @@ async def make_npc(
         height_cm=160 + (idx % 25),
         country=country,
         city=city,
+        translated_language=other_lang,
+        city_translated=city_tr,
+        country_translated=country_tr,
         profession=PROFESSIONS[idx % len(PROFESSIONS)],
         hobbies=HOBBIES[idx % len(HOBBIES)],
         about=f"{name} из {city}. {SEED_MARKER}. Люблю жизнь в Италии и честные знакомства.",
