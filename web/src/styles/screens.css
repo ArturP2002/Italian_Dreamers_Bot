@@ -5965,17 +5965,16 @@
   border: 1px solid var(--color-card-border);
   border-radius: 16px;
   overflow: hidden;
-  min-height: 92px;
+  height: 98px;
 }
 
 .inbox-card-wrap > .inbox-card__photo {
-  width: 82px;
-  min-height: 92px;
-  height: auto;
+  width: 84px;
+  height: 98px;
   flex-shrink: 0;
-  align-self: stretch;
   border-radius: 0;
   cursor: pointer;
+  overflow: hidden;
 }
 
 .inbox-card-wrap > .inbox-card__photo img {
@@ -6066,18 +6065,21 @@
 
 .inbox-card__actions {
   display: grid;
-  grid-template-columns: auto auto;
-  justify-content: start;
-  gap: 6px;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
   padding: 0;
 }
 
 .inbox-card__btn {
-  padding: 6px 12px;
+  width: 100%;
+  padding: 7px 10px;
   font-size: 12px;
   border-radius: 999px;
   min-height: 0;
   line-height: 1.25;
+  text-align: center;
+  white-space: nowrap;
 }
 
 .btn--gold {
