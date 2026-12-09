@@ -227,28 +227,26 @@ export function CatalogProfileScreen({ language, me = null }: Props) {
           <div className="cprof-card">
             <div className="cprof-about-head">
               <span className="cprof-label">{t(language, "catalogAbout")}</span>
-              {hasTranslation ? (
-                <div className="cprof-lang-toggle" role="tablist">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={!showOriginal}
-                    className={`cprof-lang-toggle__btn${!showOriginal ? " is-active" : ""}`}
-                    onClick={() => setShowOriginal(false)}
-                  >
-                    {t(language, "profileTranslation")}
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={showOriginal}
-                    className={`cprof-lang-toggle__btn${showOriginal ? " is-active" : ""}`}
-                    onClick={() => setShowOriginal(true)}
-                  >
-                    {t(language, "profileOriginal")}
-                  </button>
-                </div>
-              ) : null}
+              <div className="cprof-lang-toggle" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!showOriginal}
+                  className={`cprof-lang-toggle__btn${!showOriginal ? " is-active" : ""}`}
+                  onClick={() => setShowOriginal(false)}
+                >
+                  {t(language, "profileTranslation")}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={showOriginal}
+                  className={`cprof-lang-toggle__btn${showOriginal ? " is-active" : ""}`}
+                  onClick={() => setShowOriginal(true)}
+                >
+                  {t(language, "profileOriginal")}
+                </button>
+              </div>
             </div>
             <p className="cprof-about-text">{aboutText}</p>
           </div>
@@ -272,25 +270,37 @@ export function CatalogProfileScreen({ language, me = null }: Props) {
         <div className="cprof-card cprof-rows">
           {profile.profession ? (
             <div className="cprof-row">
-              <span className="cprof-row__label">{t(language, "profileRowWork")}</span>
-              <span className="cprof-row__value">{profile.profession}</span>
+              <span className="cprof-row__icon" aria-hidden>💼</span>
+              <div className="cprof-row__content">
+                <span className="cprof-row__label">{t(language, "profileRowWork")}</span>
+                <span className="cprof-row__value">{profile.profession}</span>
+              </div>
             </div>
           ) : null}
           {profile.desired_partner ? (
             <div className="cprof-row">
-              <span className="cprof-row__label">{t(language, "profileRowLooking")}</span>
-              <span className="cprof-row__value">{profile.desired_partner}</span>
+              <span className="cprof-row__icon" aria-hidden>💛</span>
+              <div className="cprof-row__content">
+                <span className="cprof-row__label">{t(language, "profileRowLooking")}</span>
+                <span className="cprof-row__value">{profile.desired_partner}</span>
+              </div>
             </div>
           ) : null}
           {languagesText ? (
             <div className="cprof-row">
-              <span className="cprof-row__label">{t(language, "profileRowLanguages")}</span>
-              <span className="cprof-row__value">{languagesText}</span>
+              <span className="cprof-row__icon" aria-hidden>🌐</span>
+              <div className="cprof-row__content">
+                <span className="cprof-row__label">{t(language, "profileRowLanguages")}</span>
+                <span className="cprof-row__value">{languagesText}</span>
+              </div>
             </div>
           ) : null}
           <div className="cprof-row">
-            <span className="cprof-row__label">{t(language, "profileRowChildren")}</span>
-            <span className="cprof-row__value">{childrenText}</span>
+            <span className="cprof-row__icon" aria-hidden>👶</span>
+            <div className="cprof-row__content">
+              <span className="cprof-row__label">{t(language, "profileRowChildren")}</span>
+              <span className="cprof-row__value">{childrenText}</span>
+            </div>
           </div>
         </div>
 
@@ -336,8 +346,8 @@ export function CatalogProfileScreen({ language, me = null }: Props) {
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
               <path
                 d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
-                fill={profile.liked || profile.matched ? "currentColor" : "none"}
-                stroke="currentColor"
+                fill={profile.liked || profile.matched ? "#d9383a" : "#ffffff"}
+                stroke={profile.liked || profile.matched ? "#d9383a" : "rgba(26, 21, 17, 0.45)"}
                 strokeWidth="1.8"
               />
             </svg>

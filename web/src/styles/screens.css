@@ -5811,10 +5811,24 @@
 
 .cprof-row {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  align-items: flex-start;
+  gap: 10px;
   padding: 12px 0;
   border-bottom: 1px solid rgba(42, 33, 24, 0.08);
+}
+
+.cprof-row__icon {
+  font-size: 16px;
+  line-height: 1.3;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.cprof-row__content {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
 }
 
 .cprof-row:last-child {
@@ -5907,9 +5921,9 @@
 
 .cprof-heart-btn.is-liked,
 .cprof-heart-btn.is-matched {
-  border-color: transparent;
-  background: #76616f;
-  color: #fff;
+  border-color: rgba(42, 33, 24, 0.14);
+  background: #fff;
+  color: #d9383a;
 }
 
 .cprof-write-btn {
