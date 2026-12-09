@@ -4134,20 +4134,22 @@
   color: rgba(26, 21, 17, 0.56);
 }
 
-.likes-match-pill {
+.catalog-card__link .likes-match-pill {
   display: inline-flex;
   align-self: flex-start;
-  margin-bottom: 3px;
-  padding: 2px 10px;
+  margin-bottom: 4px;
+  padding: 3px 10px;
   border-radius: 999px;
   background: #d8c29d;
-  color: #1a1511 !important;
-  font-size: 8.5px !important;
+  color: #1a1511;
+  font-size: 8.5px;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  line-height: 1.25;
+  line-height: 1.2;
   white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .like-heart {
