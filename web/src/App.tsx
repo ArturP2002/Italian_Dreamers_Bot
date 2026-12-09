@@ -236,7 +236,7 @@ export default function App() {
           path="/likes"
           element={
             <RequireRegistered me={me}>
-              <LikesScreen language={language} />
+              <LikesScreen language={language} me={me} />
             </RequireRegistered>
           }
         />

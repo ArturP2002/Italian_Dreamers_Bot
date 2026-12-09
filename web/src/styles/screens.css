@@ -4062,6 +4062,96 @@
 
 .catalog-card__match {
   color: #ffb4b4 !important;
+  font-size: 8.5px !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.15;
+}
+
+.likes-title {
+  margin-bottom: 4px;
+}
+
+.likes-subtitle {
+  margin: 0 0 14px;
+  font-family: var(--font-greeting, Georgia, serif);
+  font-style: italic;
+  font-size: 16px;
+  color: rgba(26, 21, 17, 0.72);
+}
+
+.likes-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.likes-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(26, 21, 17, 0.08);
+  background: rgba(26, 21, 17, 0.05);
+  color: rgba(26, 21, 17, 0.78);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.likes-tab.is-active {
+  background: #76616f;
+  border-color: #76616f;
+  color: #fff;
+}
+
+.likes-tab__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #d8c29d;
+  color: #1a1511;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.likes-tab.is-active .likes-tab__count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.likes-grid-hint {
+  margin: 14px 4px 12px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgba(26, 21, 17, 0.56);
+}
+
+.likes-match-pill {
+  display: inline-flex;
+  align-self: flex-start;
+  margin-bottom: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #d8c29d;
+  color: #1a1511 !important;
+  font-size: 8.5px !important;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.25;
 }
 
 .like-heart {
