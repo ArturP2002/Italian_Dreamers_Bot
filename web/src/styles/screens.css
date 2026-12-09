@@ -5440,10 +5440,17 @@
   opacity: 0.85;
 }
 
+.referral-screen {
+  padding-bottom: calc(var(--nav-h, 64px) + 36px + var(--safe-bottom)) !important;
+}
+
 .referral-hero {
   position: relative;
-  margin: 8px 0 16px;
-  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  margin: 8px 0 14px;
+  min-height: 156px;
   border-radius: 20px;
   overflow: hidden;
 }
@@ -5459,22 +5466,22 @@
 .referral-hero__veil {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(20, 14, 10, 0.25), rgba(20, 14, 10, 0.72));
+  background: linear-gradient(180deg, rgba(20, 14, 10, 0.12) 0%, rgba(20, 14, 10, 0.78) 100%);
 }
 
 .referral-hero__body {
   position: relative;
   z-index: 1;
-  padding: 28px 18px 20px;
+  padding: 24px 16px 16px;
   color: #fff;
 }
 
 .referral-hero__title {
-  margin: 0 0 8px;
+  margin: 0 0 4px;
   font-family: var(--font-display);
   font-style: normal;
   font-weight: 900;
-  font-size: clamp(26px, 7.2vw, 34px);
+  font-size: clamp(24px, 7vw, 32px);
   line-height: 1.05;
   letter-spacing: -0.01em;
   text-transform: uppercase;
@@ -5482,41 +5489,67 @@
 
 .referral-hero__sub {
   margin: 0;
-  opacity: 0.9;
-  font-size: 14px;
+  opacity: 0.92;
+  font-size: 13px;
 }
 
 .referral-steps {
   list-style: none;
-  margin: 0 0 18px;
-  padding: 0;
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: #fff;
+  border: 1px solid rgba(42, 33, 24, 0.08);
   display: grid;
-  gap: 10px;
+  gap: 12px;
 }
 
 .referral-steps li {
   display: grid;
-  grid-template-columns: 28px 1fr;
+  grid-template-columns: 26px 1fr;
   gap: 10px;
   align-items: start;
   font-size: 14px;
   line-height: 1.35;
+  color: #191511;
 }
 
 .referral-steps__n {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  background: #2a2118;
-  color: #f4efe6;
-  font-size: 13px;
+  background: #76616f;
+  color: #fff;
+  font-size: 12px;
   font-weight: 700;
 }
 
 .referral-stats--3 {
   grid-template-columns: repeat(3, 1fr);
+}
+
+.referral-stats--3 .referral-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  padding: 12px 8px;
+}
+
+.referral-stats--3 .referral-stat span {
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-secondary);
+}
+
+.referral-stats--3 .referral-stat strong {
+  font-size: 22px;
+  line-height: 1;
 }
 
 .ads-tabs {

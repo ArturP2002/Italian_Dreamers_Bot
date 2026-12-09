@@ -73,16 +73,16 @@ export function ReferralScreen({ language }: Props) {
         <div className="referral-box">
           <div className="referral-stats referral-stats--3">
             <div className="referral-stat">
-              <strong>{invited}</strong>
               <span>{t(language, "referralInvited")}</span>
+              <strong>{invited}</strong>
             </div>
             <div className="referral-stat">
-              <strong>{withPlus}</strong>
               <span>{t(language, "referralWithPlus")}</span>
+              <strong>{withPlus}</strong>
             </div>
             <div className="referral-stat">
-              <strong>{topDays}</strong>
               <span>{t(language, "referralTopDays")}</span>
+              <strong>{topDays}</strong>
             </div>
           </div>
 
