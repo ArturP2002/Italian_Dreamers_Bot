@@ -128,31 +128,57 @@ export function CreditsScreen({ language, me: meProp = null, onCreditsChange }: 
   };
 
   const benefits = (
-    <ul className="balance-rules">
+    <ul className="balance-rules balance-rules--icons">
       <li>
-        <strong>{t(language, "subRuleChatsTitle")}</strong> — {t(language, "subRuleChatsBody")}
+        <span className="balance-rule__icon" aria-hidden>✉</span>
+        <span>
+          <strong>{t(language, "subRuleChatsTitle")}</strong> — {t(language, "subRuleChatsBody")}
+        </span>
       </li>
       <li>
-        <strong>{t(language, "subRuleHeartsTitle")}</strong> — {t(language, "subRuleHeartsBody")}
+        <span className="balance-rule__icon" aria-hidden>♡</span>
+        <span>
+          <strong>{t(language, "subRuleHeartsTitle")}</strong> — {t(language, "subRuleHeartsBody")}
+        </span>
       </li>
       <li>
-        <strong>{t(language, "subRuleCatalogTitle")}</strong> — {t(language, "subRuleCatalogBody")}
+        <span className="balance-rule__icon" aria-hidden>✦</span>
+        <span>
+          <strong>{t(language, "subRuleCatalogTitle")}</strong> — {t(language, "subRuleCatalogBody")}
+        </span>
       </li>
       <li>
-        <strong>{t(language, "subRuleRenewTitle")}</strong> — {t(language, "subRuleRenewBody")}
+        <span className="balance-rule__icon" aria-hidden>↻</span>
+        <span>
+          <strong>{t(language, "subRuleRenewTitle")}</strong> — {t(language, "subRuleRenewBody")}
+        </span>
       </li>
     </ul>
   );
 
+  const activeStatusLine =
+    state === "active" ? (
+      <p className={`sub-active-status${canceled ? " is-canceled" : ""}`}>
+        {canceled ? (
+          tf(language, "subActiveCanceled", { date: plusUntil })
+        ) : (
+          <>
+            <span className="sub-active-dot" aria-hidden />
+            <span>{tf(language, "subActiveDot", { date: plusUntil }).replace(/^●\s*/, "")}</span>
+          </>
+        )}
+      </p>
+    ) : null;
+
   if (view === "manage" && hasPlus) {
     return (
       <section className="screen screen--milky balance-screen">
-        <button type="button" className="work-back work-back--sticky" onClick={() => setView("main")}>
+        <button type="button" className="work-back work-back--btn" onClick={() => setView("main")}>
           ← {t(language, "back")}
         </button>
         <h1 className="work-title">{t(language, "subManageTitle")}</h1>
-        <p className="work-body">{tf(language, "subActiveDot", { date: plusUntil })}</p>
-        <dl className="sub-manage-list">
+        {activeStatusLine}
+        <dl className="sub-manage-list sub-manage-card">
           <div>
             <dt>{t(language, "subManageTariff")}</dt>
             <dd>{tf(language, "subManageTariffValue", { eur })}</dd>
@@ -173,7 +199,7 @@ export function CreditsScreen({ language, me: meProp = null, onCreditsChange }: 
             <dd>—</dd>
           </div>
         </dl>
-        <p className="home-meta">{tf(language, "subManageNote", { date: plusUntil })}</p>
+        <p className="home-meta sub-manage-note">{tf(language, "subManageNote", { date: plusUntil })}</p>
         {!canceled ? (
           <button type="button" className="sub-manage-cancel" onClick={() => setCancelOpen(true)}>
             {t(language, "subCancel")}
@@ -223,17 +249,7 @@ export function CreditsScreen({ language, me: meProp = null, onCreditsChange }: 
           ) : state === "active" ? (
             <>
               <h1 className="balance-hero__title">Dreamers Plus</h1>
-              <p className="balance-hero__sub balance-hero__sub--active">
-                {canceled ? (
-                  tf(language, "subActiveCanceled", { date: plusUntil })
-                ) : (
-                  <>
-                    <span className="sub-active-dot" aria-hidden />
-                    {tf(language, "subActiveDot", { date: plusUntil }).replace(/^●\s*/, "")}
-                  </>
-                )}
-              </p>
-              <p className="balance-hero__hint">{t(language, "subNoneHint")}</p>
+              <p className="balance-hero__sub">{t(language, "subNoneHint")}</p>
             </>
           ) : state === "expired" ? (
             <>
@@ -248,6 +264,8 @@ export function CreditsScreen({ language, me: meProp = null, onCreditsChange }: 
           )}
         </div>
       </article>
+
+      {activeStatusLine}
 
       {state === "expired" ? (
         <article className="sub-wait-card">

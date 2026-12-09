@@ -6090,6 +6090,91 @@
   font-weight: 600;
 }
 
+.sub-manage-note {
+  margin: 12px 2px 4px;
+}
+
+.work-back--btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  align-self: flex-start;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sub-active-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #2e7d5b;
+}
+
+.sub-active-status.is-canceled {
+  color: var(--color-secondary);
+}
+
+.balance-rules--icons {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.balance-rules--icons li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #191511;
+}
+
+.balance-rule__icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #ede5d8;
+  color: #76616f;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.balance-screen .sub-connected-btn {
+  background: #fff;
+  color: #191511;
+  border: 1.5px solid rgba(26, 21, 17, 0.24);
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(26, 21, 17, 0.06);
+}
+
+.sub-manage-card {
+  background: #fff;
+  border: 1px solid rgba(42, 33, 24, 0.08);
+  border-radius: 18px;
+  padding: 6px 16px;
+  margin: 0;
+}
+
+.sub-manage-card > div {
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(42, 33, 24, 0.08);
+}
+
+.sub-manage-card > div:last-child {
+  border-bottom: 0;
+}
+
 .chat-header__top {
   display: flex;
   align-items: center;
