@@ -5485,6 +5485,7 @@
   line-height: 1.05;
   letter-spacing: -0.01em;
   text-transform: uppercase;
+  color: #e8d4a8;
 }
 
 .referral-hero__sub {
@@ -5533,11 +5534,11 @@
 .referral-stats--3 .referral-stat {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  text-align: center;
+  text-align: left;
   gap: 6px;
-  padding: 12px 8px;
+  padding: 12px 12px;
 }
 
 .referral-stats--3 .referral-stat span {

@@ -65,7 +65,17 @@ export function ReferralScreen({ language }: Props) {
         </li>
         <li>
           <span className="referral-steps__n">3</span>
-          <span>{t(language, "referralStep3")}</span>
+          <span>
+            {language === "it" ? (
+              <>
+                Ricevi <strong>3 giorni in top</strong> — il tuo profilo sale tra i partecipanti
+              </>
+            ) : (
+              <>
+                Ты получаешь <strong>3 дня в топе</strong> — твоя анкета поднимается в топ участников
+              </>
+            )}
+          </span>
         </li>
       </ol>
 
