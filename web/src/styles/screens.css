@@ -4126,11 +4126,6 @@
   line-height: 1;
 }
 
-.likes-tab.is-active .likes-tab__count {
-  background: rgba(255, 255, 255, 0.22);
-  color: #fff;
-}
-
 .likes-grid-hint {
   margin: 14px 4px 12px;
   text-align: center;
@@ -4143,7 +4138,7 @@
   display: inline-flex;
   align-self: flex-start;
   margin-bottom: 3px;
-  padding: 2px 7px;
+  padding: 2px 10px;
   border-radius: 999px;
   background: #d8c29d;
   color: #1a1511 !important;
@@ -4152,6 +4147,7 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   line-height: 1.25;
+  white-space: nowrap;
 }
 
 .like-heart {

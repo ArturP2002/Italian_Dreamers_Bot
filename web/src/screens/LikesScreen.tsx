@@ -19,7 +19,7 @@ function peopleCountLabel(n: number, language: Language): string {
   return `${n} человек`;
 }
 
-export function LikesScreen({ language, me = null }: Props) {
+export function LikesScreen({ language }: Props) {
   const [kind, setKind] = useState<Kind>("received");
   const [receivedItems, setReceivedItems] = useState<CatalogCard[]>([]);
   const [sentItems, setSentItems] = useState<CatalogCard[]>([]);
@@ -37,14 +37,8 @@ export function LikesScreen({ language, me = null }: Props) {
   }, []);
 
   const items = kind === "received" ? receivedItems : sentItems;
-  const isMale = me?.gender === "male";
-  const sentTabLabel = t(language, isMale ? "likesSentMale" : "likesSent");
-  const subtitleKey =
-    kind === "received"
-      ? "likesSubtitleReceived"
-      : isMale
-        ? "likesSubtitleSentMale"
-        : "likesSubtitleSent";
+  const sentTabLabel = t(language, "likesSent");
+  const subtitleKey = kind === "received" ? "likesSubtitleReceived" : "likesSubtitleSent";
 
   const handleToggle = (item: CatalogCard) => {
     void toggleCatalogLike(item.id).then((res) => {
