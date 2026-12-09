@@ -6111,6 +6111,11 @@
   gap: 12px;
 }
 
+.chat-header--card .chat-header__who {
+  text-decoration: none;
+  color: inherit;
+}
+
 .chat-header--card .chat-header__photo {
   width: 52px;
   height: 52px;
@@ -6249,28 +6254,30 @@
 .chat-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 4px;
-  margin: 0 0 10px;
-  border-radius: 12px;
-  background: #ebe3d6;
+  margin: 0 -20px 12px;
+  padding: 0 16px;
+  border-radius: 0;
+  background: #fff;
+  border-bottom: 1px solid rgba(26, 21, 17, 0.08);
 }
 
 .chat-tabs__btn {
   border: 0;
-  border-radius: 9px;
-  padding: 8px 10px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 10px 10px 9px;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   background: transparent;
-  color: #6b5f53;
+  color: rgba(26, 21, 17, 0.45);
   cursor: pointer;
 }
 
 .chat-tabs__btn.is-active {
-  background: #fff;
+  background: transparent;
   color: #191511;
+  border-bottom-color: #191511;
 }
 
 .chat-common {
