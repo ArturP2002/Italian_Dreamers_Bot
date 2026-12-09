@@ -1,12 +1,10 @@
-/** Enter expanded / fullscreen Telegram Mini App viewport. */
+/** Enter expanded (non-fullscreen) Telegram Mini App viewport with dark native header. */
 
 type TgViewport = {
   ready: () => void;
   expand: () => void;
-  requestFullscreen?: () => void;
   exitFullscreen?: () => void;
   disableVerticalSwipes?: () => void;
-  isVersionAtLeast?: (version: string) => boolean;
   isFullscreen?: boolean;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
@@ -20,17 +18,10 @@ const BG = "#1A1511";
 
 function syncSafeAreaCssVars() {
   const root = document.documentElement;
-  const top = getComputedStyle(root).getPropertyValue("--tg-content-safe-area-inset-top").trim();
+  // Standard (non-fullscreen) mode: Telegram renders its own header bar above the webview.
+  root.style.setProperty("--safe-top", "0px");
   const bottom = getComputedStyle(root).getPropertyValue("--tg-content-safe-area-inset-bottom").trim();
-  const safeTop = getComputedStyle(root).getPropertyValue("--tg-safe-area-inset-top").trim();
   const safeBottom = getComputedStyle(root).getPropertyValue("--tg-safe-area-inset-bottom").trim();
-  // Telegram injects these; keep a combined fallback for our --safe-* tokens.
-  if (top || safeTop) {
-    root.style.setProperty(
-      "--safe-top",
-      `calc(${safeTop || "0px"} + ${top || "0px"})`,
-    );
-  }
   if (bottom || safeBottom) {
     root.style.setProperty(
       "--safe-bottom",
@@ -50,45 +41,25 @@ export function initTelegramFullscreen(): () => void {
   tg.setBottomBarColor?.(BG);
   tg.disableVerticalSwipes?.();
 
-  const supportsFs =
-    typeof tg.requestFullscreen === "function" &&
-    (typeof tg.isVersionAtLeast !== "function" || tg.isVersionAtLeast("8.0"));
-
-  if (supportsFs && !tg.isFullscreen) {
+  if (tg.isFullscreen && typeof tg.exitFullscreen === "function") {
     try {
-      tg.requestFullscreen?.();
+      tg.exitFullscreen();
     } catch {
-      // Older / unsupported clients stay on expand().
+      /* ignore */
     }
   }
 
   syncSafeAreaCssVars();
 
   const onSafeArea = () => syncSafeAreaCssVars();
-  const onFs = () => syncSafeAreaCssVars();
 
   tg.onEvent?.("safeAreaChanged", onSafeArea);
   tg.onEvent?.("contentSafeAreaChanged", onSafeArea);
-  tg.onEvent?.("fullscreenChanged", onFs);
   tg.onEvent?.("viewportChanged", onSafeArea);
 
-  // Retry once shortly after boot — some clients apply fullscreen after ready.
-  const retry = window.setTimeout(() => {
-    if (supportsFs && !tg.isFullscreen) {
-      try {
-        tg.requestFullscreen?.();
-      } catch {
-        /* ignore */
-      }
-    }
-    syncSafeAreaCssVars();
-  }, 400);
-
   return () => {
-    window.clearTimeout(retry);
     tg.offEvent?.("safeAreaChanged", onSafeArea);
     tg.offEvent?.("contentSafeAreaChanged", onSafeArea);
-    tg.offEvent?.("fullscreenChanged", onFs);
     tg.offEvent?.("viewportChanged", onSafeArea);
   };
 }
