@@ -5556,7 +5556,7 @@
 }
 
 .ads-screen {
-  padding-bottom: calc(var(--nav-h, 64px) + 32px + var(--safe-bottom)) !important;
+  padding-bottom: 24px !important;
 }
 
 .ads-subtitle {
