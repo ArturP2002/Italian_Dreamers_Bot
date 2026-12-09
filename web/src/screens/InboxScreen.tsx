@@ -289,42 +289,45 @@ export function InboxScreen({ language, me, onMeRefresh }: Props) {
       <li key={item.id}>
         <SwipeRow hideLabel={t(language, "hideThread")} onHide={() => void onHide(item.id)}>
           <div className={`inbox-card-wrap${moved ? " inbox-card--moved" : ""}`}>
-            <Link to={itemPath(item)} className="inbox-card">
-              <div
-                className="inbox-card__photo"
-                role={item.counterpart_profile_id ? "link" : undefined}
-                onClick={(e) => {
-                  if (!item.counterpart_profile_id) return;
-                  e.preventDefault();
-                  e.stopPropagation();
+            <div
+              className="inbox-card__photo"
+              role={item.counterpart_profile_id ? "link" : undefined}
+              onClick={() => {
+                if (item.counterpart_profile_id) {
                   navigate(`/catalog/${item.counterpart_profile_id}`);
-                }}
-              >
-                {photo ? <img src={mediaUrl(photo)} alt="" /> : <span>{initial.slice(0, 1)}</span>}
-              </div>
-              <div className="inbox-card__body">
+                } else {
+                  navigate(itemPath(item));
+                }
+              }}
+            >
+              {photo ? <img src={mediaUrl(photo)} alt="" /> : <span>{initial.slice(0, 1)}</span>}
+            </div>
+            <div className="inbox-card__right">
+              <Link to={itemPath(item)} className="inbox-card__main">
                 <div className="inbox-card__top">
-                  <strong
-                    role={item.counterpart_profile_id ? "link" : undefined}
-                    onClick={(e) => {
-                      if (!item.counterpart_profile_id) return;
-                      e.preventDefault();
-                      e.stopPropagation();
-                      navigate(`/catalog/${item.counterpart_profile_id}`);
-                    }}
-                  >
-                    {cardTitle(item)}
-                  </strong>
+                  <div className="inbox-card__who">
+                    <strong
+                      role={item.counterpart_profile_id ? "link" : undefined}
+                      onClick={(e) => {
+                        if (!item.counterpart_profile_id) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        navigate(`/catalog/${item.counterpart_profile_id}`);
+                      }}
+                    >
+                      {cardTitle(item)}
+                    </strong>
+                    {city ? <span className="inbox-card__city">· {city}</span> : null}
+                  </div>
                   {timeLabel ? <span className="inbox-card__time">{timeLabel}</span> : null}
                 </div>
-                <div className="inbox-card__meta">
-                  {city ? <span className="inbox-card__city">{city}</span> : null}
-                  {!isNew ? (
+                {!isNew ? (
+                  <div className="inbox-card__meta">
                     <span className={`inbox-card__status inbox-card__status--${pill.tone}`}>
                       {t(language, pill.key)}
                     </span>
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
                 {moved ? (
                   tgLink ? (
                     <span
@@ -343,29 +346,29 @@ export function InboxScreen({ language, me, onMeRefresh }: Props) {
                 ) : (
                   <p className="inbox-card__preview">{previewText(item, language)}</p>
                 )}
-              </div>
-            </Link>
+              </Link>
 
-            {isNew && !item.content_locked ? (
-              <div className="inbox-card__actions">
-                <button
-                  type="button"
-                  className="btn btn--gold inbox-card__btn"
-                  disabled={busyId === item.id}
-                  onClick={() => navigate(itemPath(item))}
-                >
-                  {t(language, "inboxReplyBtn")}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--dark inbox-card__btn"
-                  disabled={busyId === item.id}
-                  onClick={() => void onNotInterested(item)}
-                >
-                  {t(language, "notInterested")}
-                </button>
-              </div>
-            ) : null}
+              {isNew && !item.content_locked ? (
+                <div className="inbox-card__actions">
+                  <button
+                    type="button"
+                    className="btn btn--gold inbox-card__btn"
+                    disabled={busyId === item.id}
+                    onClick={() => navigate(itemPath(item))}
+                  >
+                    {t(language, "inboxReplyBtn")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--dark inbox-card__btn"
+                    disabled={busyId === item.id}
+                    onClick={() => void onNotInterested(item)}
+                  >
+                    {t(language, "notInterested")}
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
         </SwipeRow>
       </li>
@@ -401,24 +404,26 @@ export function InboxScreen({ language, me, onMeRefresh }: Props) {
         </button>
       ) : null}
 
-      <div className="inbox-tabs" role="tablist">
+      <div className="likes-tabs" role="tablist">
         <button
           type="button"
           role="tab"
           aria-selected={tab === "new"}
-          className={`inbox-tabs__btn${tab === "new" ? " is-active" : ""}`}
+          className={`likes-tab${tab === "new" ? " is-active" : ""}`}
           onClick={() => setTab("new")}
         >
-          {tf(language, "inboxTabNew", { n: newItems.length })}
+          <span>{tf(language, "inboxTabNew", { n: "" }).replace(/\s*\(\s*\)\s*$/, "").trim()}</span>
+          <span className="likes-tab__count">{newItems.length}</span>
         </button>
         <button
           type="button"
           role="tab"
           aria-selected={tab === "chats"}
-          className={`inbox-tabs__btn${tab === "chats" ? " is-active" : ""}`}
+          className={`likes-tab${tab === "chats" ? " is-active" : ""}`}
           onClick={() => setTab("chats")}
         >
-          {tf(language, "inboxTabChats", { n: chatsCount })}
+          <span>{tf(language, "inboxTabChats", { n: "" }).replace(/\s*\(\s*\)\s*$/, "").trim()}</span>
+          <span className="likes-tab__count">{chatsCount}</span>
         </button>
       </div>
 
