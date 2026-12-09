@@ -140,12 +140,12 @@ export function AdFormScreen({ language }: Props) {
   }
 
   return (
-    <section className="screen screen--milky">
+    <section className="screen screen--milky ads-screen">
       <Link to="/" className="work-back work-back--sticky">
         ← {t(language, "backHome")}
       </Link>
       <h1 className="work-title">{t(language, "adsTitle")}</h1>
-      <p className="work-body">
+      <p className="ads-subtitle">
         {tf(language, "adsChannelLine", {
           n: members != null ? formatMembers(members, language) : "…",
         })}
@@ -172,7 +172,9 @@ export function AdFormScreen({ language }: Props) {
         </button>
       </div>
 
-      <p className="home-meta">{t(language, tab === "ad" ? "adsAdIntro" : "adsCollabIntro")}</p>
+      <p className={tab === "ad" ? "ads-intro-card" : "home-meta"}>
+        {t(language, tab === "ad" ? "adsAdIntro" : "adsCollabIntro")}
+      </p>
 
       <form className="wizard-form" onSubmit={(e) => void onSubmit(e)}>
         <div className="ads-chips" role="group" aria-label={t(language, "adsCategory")}>

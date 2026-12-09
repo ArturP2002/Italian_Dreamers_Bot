@@ -4220,10 +4220,12 @@
 }
 
 .catalog-grid .catalog-card__badge--new {
-  height: 16px;
-  top: 4px;
-  left: 4px;
-  font-size: 7px;
+  width: auto;
+  height: 18px;
+  padding: 0 7px;
+  top: 5px;
+  left: 5px;
+  font-size: 8px;
 }
 
 .catalog-grid .catalog-card__badge--verified.catalog-card__badge--offset {
@@ -5553,33 +5555,53 @@
   line-height: 1;
 }
 
+.ads-screen {
+  padding-bottom: calc(var(--nav-h, 64px) + 32px + var(--safe-bottom)) !important;
+}
+
+.ads-subtitle {
+  margin: -4px 0 14px;
+  font-family: var(--font-greeting, Georgia, serif);
+  font-style: italic;
+  font-size: 16px;
+  color: rgba(26, 21, 17, 0.72);
+}
+
 .ads-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin: 12px 0 14px;
-  padding: 4px;
-  border-radius: 14px;
-  background: rgba(42, 33, 24, 0.06);
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 0;
+  background: transparent;
 }
 
 .ads-tabs__btn {
-  border: 0;
-  border-radius: 11px;
-  padding: 10px 8px;
-  background: transparent;
+  border: 1px solid rgba(42, 33, 24, 0.1);
+  border-radius: 999px;
+  padding: 10px 12px;
+  background: #fff;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  color: inherit;
-  opacity: 0.65;
+  color: rgba(26, 21, 17, 0.78);
 }
 
 .ads-tabs__btn.is-active {
-  background: #fff;
-  opacity: 1;
-  box-shadow: 0 2px 10px rgba(42, 33, 24, 0.08);
+  background: #76616f;
+  border-color: #76616f;
+  color: #fff;
+}
+
+.ads-intro-card {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(216, 194, 157, 0.22);
+  font-size: 13px;
+  line-height: 1.45;
+  color: rgba(26, 21, 17, 0.8);
 }
 
 .ads-chips {
@@ -5590,11 +5612,11 @@
 }
 
 .ads-chip {
-  border: 1px solid rgba(118, 97, 111, 0.28);
+  border: 1px solid rgba(42, 33, 24, 0.14);
   border-radius: 999px;
-  padding: 8px 12px;
-  background: rgba(118, 97, 111, 0.06);
-  color: var(--color-graphite, #2a2118);
+  padding: 8px 13px;
+  background: #fff;
+  color: #191511;
   font: inherit;
   font-size: 13px;
   font-weight: 500;
