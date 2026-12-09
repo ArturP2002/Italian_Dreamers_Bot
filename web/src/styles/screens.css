@@ -5333,8 +5333,9 @@
 
 /* —— PDF Plus / referral / ads —— */
 .home-sub-badge {
-  display: inline-block;
-  margin-left: 8px;
+  display: block;
+  width: fit-content;
+  margin: 4px 0 0;
   padding: 2px 8px;
   border-radius: 999px;
   background: linear-gradient(135deg, #c9a45c, #e8d5a3);
