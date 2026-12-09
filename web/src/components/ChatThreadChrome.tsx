@@ -86,11 +86,15 @@ export function ChatThreadHeader({
 
   return (
     <>
-      <header className="chat-header">
-        <div className="chat-header__top">
-          <Link to="/inbox" className="work-back">
-            ← {t(language, "chatBack")}
-          </Link>
+      <header className="chat-header chat-header--card">
+        <div className="chat-header__row">
+          {profileId ? (
+            <Link to={`/catalog/${profileId}`} className="chat-header__who">
+              {whoContent}
+            </Link>
+          ) : (
+            <div className="chat-header__who">{whoContent}</div>
+          )}
           {canReport || onNotInterested ? (
             <div className="chat-header__menu-wrap">
               <button
@@ -138,14 +142,6 @@ export function ChatThreadHeader({
             </div>
           ) : null}
         </div>
-
-        {profileId ? (
-          <Link to={`/catalog/${profileId}`} className="chat-header__who">
-            {whoContent}
-          </Link>
-        ) : (
-          <div className="chat-header__who">{whoContent}</div>
-        )}
       </header>
 
       {reportOpen ? (

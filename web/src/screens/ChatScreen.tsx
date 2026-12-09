@@ -19,6 +19,33 @@ import { counterpartIsMale, openTelegramUrl } from "../lib/writePath";
 
 type Props = { language: Language; me: MeUser | null };
 
+function pickMessageForLanguage(
+  original: string,
+  translated: string | null | undefined,
+  language: Language,
+): string {
+  const tr = (translated || "").trim();
+  if (!tr || tr === original.trim()) return original;
+  const origHasCyr = /[А-Яа-яЁё]/.test(original);
+  const trHasCyr = /[А-Яа-яЁё]/.test(tr);
+  if (language === "ru") {
+    if (origHasCyr && !trHasCyr) return original;
+    return tr;
+  }
+  if (!origHasCyr && trHasCyr) return original;
+  return tr;
+}
+
+function formatBubbleTime(iso: string | null | undefined, language: Language): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString(language === "it" ? "it-IT" : "ru-RU", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function ChatScreen({ language, me }: Props) {
   const { id } = useParams();
   const requestId = Number(id);
@@ -27,7 +54,6 @@ export function ChatScreen({ language, me }: Props) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
-  const [showOriginal, setShowOriginal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -128,38 +154,19 @@ export function ChatScreen({ language, me }: Props) {
         <>
           <ChatCommonBlock language={language} points={thread?.common_points} />
 
-          <div className="chat-toggle">
-            <button
-              type="button"
-              className={!showOriginal ? "is-active" : ""}
-              onClick={() => setShowOriginal(false)}
-            >
-              {t(language, "showTranslation")}
-            </button>
-            <button
-              type="button"
-              className={showOriginal ? "is-active" : ""}
-              onClick={() => setShowOriginal(true)}
-            >
-              {t(language, "showOriginal")}
-            </button>
-          </div>
-
           <div className="chat-stream">
             {!thread?.messages.length ? (
               <p className="home-meta">{t(language, "chatEmpty")}</p>
             ) : null}
             {thread?.messages.map((m: ChatMessageItem) => {
-              const original = m.text;
-              const translated = m.text_translated || m.text;
-              const hasPair = Boolean(m.text_translated && m.text_translated !== m.text);
-              const primary = m.is_mine || showOriginal ? original : translated;
-              const secondary =
-                !m.is_mine && hasPair ? (showOriginal ? translated : original) : null;
+              const shown = m.is_mine
+                ? m.text
+                : pickMessageForLanguage(m.text, m.text_translated, language);
+              const timeStr = formatBubbleTime(m.created_at, language);
               return (
                 <div key={m.id} className={`chat-bubble ${m.is_mine ? "is-mine" : "is-theirs"}`}>
-                  <p className="chat-bubble__text">{primary}</p>
-                  {secondary ? <p className="chat-bubble__translation">{secondary}</p> : null}
+                  <p className="chat-bubble__text">{shown}</p>
+                  {timeStr ? <span className="chat-bubble__time">{timeStr}</span> : null}
                 </div>
               );
             })}
@@ -189,20 +196,17 @@ export function ChatScreen({ language, me }: Props) {
           {error ? <p className="form-error">{error}</p> : null}
 
           {canGiveTelegram ? (
-            <button
-              type="button"
-              className="tg-give"
-              disabled={shareBusy}
-              onClick={() => void onShareTelegram()}
-            >
-              <span className="tg-give__text">
-                <strong>{t(language, "giveTelegram")}</strong>
-                <span>{tf(language, "giveTelegramHint", { name })}</span>
-              </span>
-              <span className="tg-give__chevron" aria-hidden>
-                ›
-              </span>
-            </button>
+            <div className="chat-quick-bar">
+              <button
+                type="button"
+                className="chat-tg-pill"
+                disabled={shareBusy}
+                onClick={() => void onShareTelegram()}
+              >
+                <span aria-hidden>✈</span>
+                <span>{t(language, "giveTelegram")}</span>
+              </button>
+            </div>
           ) : thread?.i_shared_telegram ? (
             <p className="tg-given-note">{t(language, "giveTelegramDone")}</p>
           ) : null}
