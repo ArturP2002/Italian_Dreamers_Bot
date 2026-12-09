@@ -1,0 +1,11 @@
+.env
+.env.*
+.git
+backend/media
+web/node_modules
+web/dist
+*.pdf
+Gid_Files
+Unical_Post
+TechnicalSpecification
+.playwright-mcp

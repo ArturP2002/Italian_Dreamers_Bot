@@ -146,7 +146,7 @@ async def get_auth_context(
     if x_telegram_init_data:
         data = validate_init_data(x_telegram_init_data, settings.bot_token)
         tg = parse_webapp_user(data)
-    elif settings.allow_dev_auth and x_dev_telegram_id:
+    elif settings.allow_dev_auth and settings.environment.lower() != "production" and x_dev_telegram_id:
         tg = TelegramWebAppUser(id=int(x_dev_telegram_id), first_name="Dev", language_code="ru")
     else:
         raise HTTPException(

@@ -465,7 +465,7 @@ async def upload_greeting_video(
     suffix = Path(file.filename or "").suffix.lower()
     if not content_type.startswith("video/") and suffix not in VIDEO_EXTENSIONS.values():
         raise HTTPException(status_code=400, detail="Only video files allowed")
-    ext = VIDEO_EXTENSIONS.get(content_type) or suffix or ".mp4"
+    ext = VIDEO_EXTENSIONS.get(content_type) or (suffix if suffix in VIDEO_EXTENSIONS.values() else ".mp4")
 
     dest = MEDIA_VIDEOS / f"{uuid.uuid4().hex}{ext}"
     with dest.open("wb") as fh:

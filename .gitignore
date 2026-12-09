@@ -42,3 +42,8 @@ backend/media/newcomers/
 *ТЗ*.md
 *TZ*.md
 Dreamers_kak_planirovali_i_kak_seychas_zadanie_Arturu*.pdf
+
+# Security 2026-12-09
+.env.*
+!.env.example
+backend/media/

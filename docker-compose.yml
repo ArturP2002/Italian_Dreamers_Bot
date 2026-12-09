@@ -1,14 +1,15 @@
 services:
   postgres:
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: dreamers
-      POSTGRES_PASSWORD: dreamers
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: dreamers
       TZ: Europe/Rome
-    ports:
-      # Host 5432/5435 often taken by other local Postgres / projects — keep volume data, remap host port.
-      - "5436:5432"
+    # SECURITY 2026-12-09: no published ports. DB is reachable only inside the docker network.
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -18,16 +19,22 @@ services:
       retries: 10
 
   api:
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    user: "1000:1000"
+    cap_drop:
+      - ALL
     build:
       context: ./backend
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://dreamers:dreamers@postgres:5432/dreamers
+      DATABASE_URL: postgresql+asyncpg://dreamers:${POSTGRES_PASSWORD}@postgres:5432/dreamers
       TZ: Europe/Rome
     ports:
       # Host 8000 often taken (other APIs / php) — container still listens on 8000 inside the network.
-      - "8001:8000"
+      - "127.0.0.1:8001:8000"   # SECURITY: only nginx on localhost
     volumes:
       - ./backend:/app
       - ./backend/media:/app/media
@@ -36,16 +43,20 @@ services:
         condition: service_healthy
     command: >
       sh -c "alembic upgrade head &&
-             uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+             uvicorn app.main:app --host 0.0.0.0 --port 8000"
 
   bot:
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     build:
       context: .
       dockerfile: bot/Dockerfile
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://dreamers:dreamers@postgres:5432/dreamers
+      DATABASE_URL: postgresql+asyncpg://dreamers:${POSTGRES_PASSWORD}@postgres:5432/dreamers
       TZ: Europe/Rome
       PYTHONPATH: /app/backend
     depends_on:
@@ -53,13 +64,16 @@ services:
     restart: unless-stopped
 
   web:
+    # SECURITY 2026-12-09: Vite dev server was exploited (RCE). Production serves web/dist via nginx.
+    # Dev only: docker compose --profile dev up web  (bound to localhost)
+    profiles: ["dev"]
     image: node:22-alpine
     working_dir: /app
     volumes:
       - ./web:/app
       - web_node_modules:/app/node_modules
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     environment:
       # Same-origin /api via Vite proxy (required for HTTPS ngrok / Telegram WebView).
       # Do NOT point at localhost:8000 — that breaks phones and mixed-content.
