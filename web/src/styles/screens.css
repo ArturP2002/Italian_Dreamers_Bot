@@ -72,6 +72,7 @@
 
 .home-screen {
   gap: 0;
+  padding-bottom: 12px;
 }
 
 .home-header {
@@ -5443,7 +5444,7 @@
 }
 
 .referral-screen {
-  padding-bottom: calc(var(--nav-h, 64px) + 36px + var(--safe-bottom)) !important;
+  padding-bottom: 24px !important;
 }
 
 .referral-hero {
