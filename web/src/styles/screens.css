@@ -6175,6 +6175,20 @@
   border-bottom: 0;
 }
 
+.balance-screen .sub-manage-cancel {
+  width: 100%;
+  margin-top: 14px;
+  padding: 13px 18px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(166, 52, 40, 0.35);
+  background: rgba(166, 52, 40, 0.08);
+  color: #a63428;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .chat-header__top {
   display: flex;
   align-items: center;
